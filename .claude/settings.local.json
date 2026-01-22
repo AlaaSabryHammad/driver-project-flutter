@@ -1,0 +1,25 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(flutter analyze:*)",
+      "Bash(flutter pub get:*)",
+      "Bash(flutter run:*)",
+      "Bash(dir:*)",
+      "Bash(ls:*)",
+      "Read(//d/My Files/Al7maidy Files/Driver_project/driver_project_flutter/**)",
+      "Bash(where:*)",
+      "Bash(findstr:*)",
+      "Bash(flutter pub run:*)",
+      "Bash(powershell -Command:*)",
+      "Bash(powershell -ExecutionPolicy Bypass -File \"export_cert.ps1\")",
+      "Bash(dart run:*)",
+      "Bash(\"C:\\\\Program Files \\(x86\\)\\\\Windows Kits\\\\10\\\\bin\\\\10.0.22621.0\\\\x64\\\\signtool.exe\" sign /fd SHA256 /a /f \"d:\\\\My Files\\\\Al7maidy Files\\\\Driver_project\\\\driver_project_flutter\\\\CERTIFICATE.pfx\" /p 123456 driver_project_flutter.msix)",
+      "Bash(\"C:\\\\Program Files \\(x86\\)\\\\Windows Kits\\\\10\\\\bin\\\\10.0.22621.0\\\\x64\\\\signtool.exe\" sign /a /f \"d:\\\\My Files\\\\Al7maidy Files\\\\Driver_project\\\\driver_project_flutter\\\\CERTIFICATE.pfx\" /p 123456 /fd SHA256 driver_project_flutter.msix)",
+      "Bash(\"C:\\\\Program Files \\(x86\\)\\\\Windows Kits\\\\10\\\\bin\\\\10.0.22621.0\\\\x64\\\\signtool.exe\" sign /a /f \"d:\\\\My Files\\\\Al7maidy Files\\\\Driver_project\\\\driver_project_flutter\\\\CERTIFICATE.pfx\" /p 123456 /fd SHA256 /t http://timestamp.digicert.com \"d:\\\\My Files\\\\Al7maidy Files\\\\Driver_project\\\\driver_project_flutter\\\\build\\\\windows\\\\x64\\\\runner\\\\Release\\\\driver_project_flutter.msix\")",
+      "Bash(copy \"build\\\\app\\\\outputs\\\\flutter-apk\\\\app-release.apk\" \"Driver_Project_Deployment\\\\driver_project_android.apk\" /Y)",
+      "Bash(copy \"build\\\\windows\\\\x64\\\\runner\\\\Release\\\\driver_project_flutter.msix\" \"Driver_Project_Deployment\\\\driver_project_windows_installer_signed.msix\" /Y)",
+      "Bash(timeout:*)",
+      "Bash(xargs:*)"
+    ]
+  }
+}

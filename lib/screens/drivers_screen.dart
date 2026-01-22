@@ -1,0 +1,1409 @@
+import 'package:flutter/material.dart';
+
+import '../models/driver_model.dart';
+import '../models/user_model.dart';
+import '../models/vehicle_model.dart';
+import '../services/firebase_service.dart';
+import '../services/auth_service.dart';
+import '../core/theme/app_theme.dart';
+import 'driver_details_screen.dart';
+import 'driver_reports_screen.dart';
+
+class DriversScreen extends StatefulWidget {
+  const DriversScreen({super.key});
+
+  @override
+  State<DriversScreen> createState() => _DriversScreenState();
+}
+
+class _DriversScreenState extends State<DriversScreen> {
+  final FirebaseService _firebaseService = FirebaseService();
+  final AuthService _authService = AuthService();
+  final _formKey = GlobalKey<FormState>();
+  final _searchController = TextEditingController();
+
+  // Form controllers
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+  final _phoneController = TextEditingController();
+  final _vehicleNumberController = TextEditingController();
+  final _basicSalaryController = TextEditingController();
+  String _selectedStatus = 'active';
+  String? _selectedVehicleId;
+  String? _selectedVehiclePlate;
+
+  bool _isSearching = false;
+  UserModel? _currentUser;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUserData();
+  }
+
+  Future<void> _loadUserData() async {
+    try {
+      final user = _authService.currentUser;
+      if (user != null) {
+        final userData = await _authService.getUserData(user.uid);
+        setState(() {
+          _currentUser = userData;
+        });
+      }
+    } catch (e) {
+      // Handle error
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    _phoneController.dispose();
+    _vehicleNumberController.dispose();
+    _basicSalaryController.dispose();
+    super.dispose();
+  }
+
+  void _clearForm() {
+    _nameController.clear();
+    _emailController.clear();
+    _passwordController.clear();
+    _phoneController.clear();
+    _vehicleNumberController.clear();
+    _basicSalaryController.clear();
+    setState(() {
+      _selectedStatus = 'active';
+      _selectedVehicleId = null;
+      _selectedVehiclePlate = null;
+    });
+  }
+
+  Future<void> _addDriver() async {
+    if (!_formKey.currentState!.validate()) return;
+
+    try {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('جاري إضافة السائق...'),
+            backgroundColor: Colors.blue,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+
+      // 1. Create User Account
+      final userId = await _authService.createDriverUser(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        name: _nameController.text.trim(),
+      );
+
+      // 2. Create Driver Document
+      final driver = Driver(
+        userId: userId,
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        phone: _phoneController.text.trim(),
+        vehicleNumber:
+            _selectedVehiclePlate ?? _vehicleNumberController.text.trim(),
+        status: _selectedStatus,
+        basicSalary: double.tryParse(_basicSalaryController.text.trim()) ?? 0.0,
+        createdAt: DateTime.now(),
+      );
+
+      // Add driver and get the document reference
+      await _firebaseService.addDriver(driver);
+
+      // 3. If a vehicle was selected, assign the driver to that vehicle
+      if (_selectedVehicleId != null) {
+        // Get the newly created driver's ID
+        final driversSnapshot = await _firebaseService.getDriversStream().first;
+        final newDriver = driversSnapshot.firstWhere(
+          (d) => d.userId == userId,
+          orElse: () => driver,
+        );
+
+        if (newDriver.id != null) {
+          await _firebaseService.assignDriverToVehicle(
+            _selectedVehicleId!,
+            newDriver.id!,
+            _nameController.text.trim(),
+          );
+        }
+      }
+
+      _clearForm();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('تم إضافة السائق وإنشاء حسابه بنجاح'),
+            backgroundColor: AppColors.success,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('فشل في إضافة السائق: $e'),
+            backgroundColor: Colors.red,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _showEditDialog(Driver driver) async {
+    final editNameController = TextEditingController(text: driver.name);
+    final editPhoneController = TextEditingController(text: driver.phone);
+    // Initialize with existing email if available
+    final editEmailController = TextEditingController(text: driver.email ?? '');
+    final editVehicleNumberController = TextEditingController(
+      text: driver.vehicleNumber,
+    );
+    final editBasicSalaryController = TextEditingController(
+      text: driver.basicSalary.toString(),
+    );
+    String editStatus = driver.status;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF10B981).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.edit_outlined,
+                  color: Color(0xFF10B981),
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Text(
+                'تعديل بيانات السائق',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 400, // Fixed width for desktop/tablet consistency
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  TextFormField(
+                    controller: editNameController,
+                    decoration: InputDecoration(
+                      labelText: 'اسم السائق',
+                      prefixIcon: const Icon(Icons.person_outline, size: 20),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: editEmailController,
+                    decoration: InputDecoration(
+                      labelText: 'البريد الإلكتروني',
+                      prefixIcon: const Icon(Icons.email_outlined, size: 20),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                    ),
+                    keyboardType: TextInputType.emailAddress,
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          controller: editPhoneController,
+                          decoration: InputDecoration(
+                            labelText: 'رقم الهاتف',
+                            prefixIcon: const Icon(
+                              Icons.phone_outlined,
+                              size: 20,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(
+                                color: Colors.grey.shade300,
+                              ),
+                            ),
+                          ),
+                          keyboardType: TextInputType.phone,
+                        ),
+                      ),
+                      const SizedBox(width: 16),
+                      Expanded(
+                        child: TextFormField(
+                          controller: editVehicleNumberController,
+                          decoration: InputDecoration(
+                            labelText: 'رقم المركبة',
+                            prefixIcon: const Icon(
+                              Icons.local_shipping_outlined,
+                              size: 20,
+                            ),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            enabledBorder: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              borderSide: BorderSide(
+                                color: Colors.grey.shade300,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: editBasicSalaryController,
+                    decoration: InputDecoration(
+                      labelText: 'الراتب الأساسي',
+                      prefixIcon: const Icon(
+                        Icons.monetization_on_outlined,
+                        size: 20,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    value: editStatus,
+                    decoration: InputDecoration(
+                      labelText: 'الحالة',
+                      prefixIcon: const Icon(
+                        Icons.toggle_on_outlined,
+                        size: 20,
+                      ),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                    ),
+                    items: const [
+                      DropdownMenuItem(value: 'active', child: Text('نشط')),
+                      DropdownMenuItem(
+                        value: 'inactive',
+                        child: Text('غير نشط'),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setState(() => editStatus = value!);
+                    },
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Change Password Button (Simulated via Reset Email)
+                  if (driver.email != null && driver.email!.isNotEmpty)
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () async {
+                          // Confirm dialog first
+                          final confirmReset = await showDialog<bool>(
+                            context: context,
+                            builder: (context) => AlertDialog(
+                              title: const Text('تغيير كلمة المرور'),
+                              content: Text(
+                                'سيتم إرسال رابط إعادة تعيين كلمة المرور إلى البريد الإلكتروني: ${driver.email}',
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () =>
+                                      Navigator.pop(context, false),
+                                  child: const Text('إلغاء'),
+                                ),
+                                ElevatedButton(
+                                  onPressed: () => Navigator.pop(context, true),
+                                  child: const Text('إرسال'),
+                                ),
+                              ],
+                            ),
+                          );
+
+                          if (confirmReset == true) {
+                            final messenger = ScaffoldMessenger.of(context);
+                            if (mounted) Navigator.pop(context);
+
+                            try {
+                              await _authService.resetPassword(driver.email!);
+                              messenger.showSnackBar(
+                                const SnackBar(
+                                  content: Text(
+                                    'تم إرسال رابط إعادة التعيين بنجاح',
+                                  ),
+                                  backgroundColor: Colors.green,
+                                ),
+                              );
+                            } catch (e) {
+                              messenger.showSnackBar(
+                                SnackBar(
+                                  content: Text('فشل في الإرسال: $e'),
+                                  backgroundColor: Colors.red,
+                                ),
+                              );
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.lock_reset, size: 20),
+                        label: const Text('إرسال رابط تغيير كلمة المرور'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.orange.shade700,
+                          side: BorderSide(color: Colors.orange.shade200),
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final updatedDriver = driver.copyWith(
+                  name: editNameController.text.trim(),
+                  phone: editPhoneController.text.trim(),
+                  email: editEmailController.text.trim(), // Save Email
+                  vehicleNumber: editVehicleNumberController.text.trim(),
+                  status: editStatus,
+                  basicSalary:
+                      double.tryParse(editBasicSalaryController.text.trim()) ??
+                      0.0,
+                );
+
+                try {
+                  await _firebaseService.updateDriver(
+                    driver.id!,
+                    updatedDriver,
+                  );
+                  if (context.mounted) {
+                    Navigator.pop(context, true);
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('فشل في التحديث: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF10B981),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('حفظ التعديلات'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم تحديث بيانات السائق بنجاح'),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
+  Future<void> _deleteDriver(Driver driver) async {
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        surfaceTintColor: Colors.white,
+        title: const Text('تأكيد الحذف'),
+        content: Text('هل أنت متأكد من حذف السائق: ${driver.name}؟'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm == true) {
+      try {
+        // أولاً: البحث عن السيارة المعينة لهذا السائق وتحريرها
+        final vehicleSnapshot = await _firebaseService
+            .getVehicleForDriver(driver.id!)
+            .first;
+        if (vehicleSnapshot != null && vehicleSnapshot.id != null) {
+          await _firebaseService.unassignDriverFromVehicle(vehicleSnapshot.id!);
+        }
+
+        // ثانياً: حذف السائق
+        await _firebaseService.deleteDriver(driver.id!);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('تم حذف السائق وتحرير السيارة بنجاح'),
+              backgroundColor: AppColors.success,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      } catch (e) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('فشل في الحذف: $e'),
+              backgroundColor: Colors.red,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isMobile = MediaQuery.of(context).size.width < 600;
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.all(isMobile ? 16 : 24),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Text(
+            'إدارة السائقين',
+            style: TextStyle(
+              fontSize: isMobile ? 24 : 28,
+              fontWeight: FontWeight.bold,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'إضافة وإدارة بيانات السائقين',
+            style: TextStyle(
+              fontSize: isMobile ? 13 : 14,
+              color: Colors.grey.shade600,
+            ),
+          ),
+          SizedBox(height: isMobile ? 20 : 30),
+
+          // Add Driver Form (للمدراء فقط)
+          if (_currentUser?.canManageDrivers ?? false) ...[
+            _buildAddDriverSection(isMobile),
+            SizedBox(height: isMobile ? 20 : 30),
+          ],
+
+          // Drivers List
+          _buildDriversListSection(isMobile),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAddDriverSection(bool isMobile) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 20,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(isMobile ? 16 : 24),
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: AppColors.primaryPink.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.person_add_rounded,
+                      color: AppColors.primaryPink,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Flexible(
+                    child: Text(
+                      'إضافة سائق جديد',
+                      style: TextStyle(
+                        fontSize: isMobile ? 18 : 20,
+                        fontWeight: FontWeight.bold,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: isMobile ? 16 : 24),
+
+              // تصميم عمودي للموبايل
+              if (isMobile) ...[
+                TextFormField(
+                  controller: _nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'اسم السائق',
+                    prefixIcon: Icon(Icons.person_outline),
+                  ),
+                  validator: (value) => value?.isEmpty == true ? 'مطلوب' : null,
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _emailController,
+                  decoration: const InputDecoration(
+                    labelText: 'البريد الإلكتروني',
+                    prefixIcon: Icon(Icons.email_outlined),
+                  ),
+                  keyboardType: TextInputType.emailAddress,
+                  validator: (value) {
+                    if (value?.isEmpty == true) return 'مطلوب';
+                    if (!value!.contains('@')) return 'بريد غير صالح';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _passwordController,
+                  decoration: const InputDecoration(
+                    labelText: 'كلمة المرور',
+                    prefixIcon: Icon(Icons.lock_outline),
+                  ),
+                  obscureText: true,
+                  validator: (value) {
+                    if (value?.isEmpty == true) return 'مطلوب';
+                    if (value!.length < 6)
+                      return 'يجب أن تكون 6 أحرف على الأقل';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _phoneController,
+                  decoration: const InputDecoration(
+                    labelText: 'رقم الهاتف',
+                    prefixIcon: Icon(Icons.phone_outlined),
+                  ),
+                  keyboardType: TextInputType.phone,
+                  validator: (value) => value?.isEmpty == true ? 'مطلوب' : null,
+                ),
+                const SizedBox(height: 16),
+                // Vehicle Selection Dropdown
+                StreamBuilder<List<Vehicle>>(
+                  stream: _firebaseService.getUnassignedVehiclesStream(),
+                  builder: (context, snapshot) {
+                    final vehicles = snapshot.data ?? [];
+                    // التحقق من أن القيمة المختارة موجودة في القائمة
+                    final validSelectedId =
+                        _selectedVehicleId != null &&
+                            vehicles.any((v) => v.id == _selectedVehicleId)
+                        ? _selectedVehicleId
+                        : null;
+                    // تحديث القيمة المختارة إذا لم تعد صالحة
+                    if (_selectedVehicleId != validSelectedId) {
+                      WidgetsBinding.instance.addPostFrameCallback((_) {
+                        setState(() {
+                          _selectedVehicleId = validSelectedId;
+                          if (validSelectedId == null) {
+                            _selectedVehiclePlate = null;
+                          }
+                        });
+                      });
+                    }
+                    return DropdownButtonFormField<String?>(
+                      value: validSelectedId,
+                      decoration: const InputDecoration(
+                        labelText: 'اختر سيارة (اختياري)',
+                        prefixIcon: Icon(Icons.directions_car_outlined),
+                      ),
+                      items: [
+                        const DropdownMenuItem<String?>(
+                          value: null,
+                          child: Text('بدون سيارة'),
+                        ),
+                        ...vehicles.map(
+                          (vehicle) => DropdownMenuItem<String?>(
+                            value: vehicle.id,
+                            child: Text(
+                              '${vehicle.plateNumber} - ${vehicle.vehicleType} ${vehicle.model}',
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        setState(() {
+                          _selectedVehicleId = value;
+                          if (value != null) {
+                            final selectedVehicle = vehicles.firstWhere(
+                              (v) => v.id == value,
+                            );
+                            _selectedVehiclePlate = selectedVehicle.plateNumber;
+                            _vehicleNumberController.text =
+                                selectedVehicle.plateNumber;
+                          } else {
+                            _selectedVehiclePlate = null;
+                            _vehicleNumberController.clear();
+                          }
+                        });
+                      },
+                      hint: vehicles.isEmpty
+                          ? const Text('لا توجد سيارات متاحة')
+                          : null,
+                    );
+                  },
+                ),
+                const SizedBox(height: 16),
+                TextFormField(
+                  controller: _basicSalaryController,
+                  decoration: const InputDecoration(
+                    labelText: 'الراتب الأساسي',
+                    prefixIcon: Icon(Icons.monetization_on_outlined),
+                  ),
+                  keyboardType: const TextInputType.numberWithOptions(
+                    decimal: true,
+                  ),
+                  validator: (value) => value?.isEmpty == true ? 'مطلوب' : null,
+                ),
+              ] else ...[
+                // تصميم أفقي لسطح المكتب
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _nameController,
+                        decoration: const InputDecoration(
+                          labelText: 'اسم السائق',
+                          prefixIcon: Icon(Icons.person_outline),
+                        ),
+                        validator: (value) =>
+                            value?.isEmpty == true ? 'مطلوب' : null,
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _phoneController,
+                        decoration: const InputDecoration(
+                          labelText: 'رقم الهاتف',
+                          prefixIcon: Icon(Icons.phone_outlined),
+                        ),
+                        keyboardType: TextInputType.phone,
+                        validator: (value) =>
+                            value?.isEmpty == true ? 'مطلوب' : null,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _emailController,
+                        decoration: const InputDecoration(
+                          labelText: 'البريد الإلكتروني',
+                          prefixIcon: Icon(Icons.email_outlined),
+                        ),
+                        keyboardType: TextInputType.emailAddress,
+                        validator: (value) {
+                          if (value?.isEmpty == true) return 'مطلوب';
+                          if (!value!.contains('@')) return 'بريد غير صالح';
+                          return null;
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _passwordController,
+                        decoration: const InputDecoration(
+                          labelText: 'كلمة المرور',
+                          prefixIcon: Icon(Icons.lock_outline),
+                        ),
+                        obscureText: true,
+                        validator: (value) {
+                          if (value?.isEmpty == true) return 'مطلوب';
+                          if (value!.length < 6)
+                            return 'يجب أن تكون 6 أحرف على الأقل';
+                          return null;
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    // Vehicle Selection Dropdown
+                    Expanded(
+                      child: StreamBuilder<List<Vehicle>>(
+                        stream: _firebaseService.getUnassignedVehiclesStream(),
+                        builder: (context, snapshot) {
+                          final vehicles = snapshot.data ?? [];
+                          // التحقق من أن القيمة المختارة موجودة في القائمة
+                          final validSelectedId =
+                              _selectedVehicleId != null &&
+                                  vehicles.any(
+                                    (v) => v.id == _selectedVehicleId,
+                                  )
+                              ? _selectedVehicleId
+                              : null;
+                          // تحديث القيمة المختارة إذا لم تعد صالحة
+                          if (_selectedVehicleId != validSelectedId) {
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              setState(() {
+                                _selectedVehicleId = validSelectedId;
+                                if (validSelectedId == null) {
+                                  _selectedVehiclePlate = null;
+                                }
+                              });
+                            });
+                          }
+                          return DropdownButtonFormField<String?>(
+                            value: validSelectedId,
+                            decoration: const InputDecoration(
+                              labelText: 'اختر سيارة (اختياري)',
+                              prefixIcon: Icon(Icons.directions_car_outlined),
+                            ),
+                            items: [
+                              const DropdownMenuItem<String?>(
+                                value: null,
+                                child: Text('بدون سيارة'),
+                              ),
+                              ...vehicles.map(
+                                (vehicle) => DropdownMenuItem<String?>(
+                                  value: vehicle.id,
+                                  child: Text(
+                                    '${vehicle.plateNumber} - ${vehicle.vehicleType} ${vehicle.model}',
+                                  ),
+                                ),
+                              ),
+                            ],
+                            onChanged: (value) {
+                              setState(() {
+                                _selectedVehicleId = value;
+                                if (value != null) {
+                                  final selectedVehicle = vehicles.firstWhere(
+                                    (v) => v.id == value,
+                                  );
+                                  _selectedVehiclePlate =
+                                      selectedVehicle.plateNumber;
+                                  _vehicleNumberController.text =
+                                      selectedVehicle.plateNumber;
+                                } else {
+                                  _selectedVehiclePlate = null;
+                                  _vehicleNumberController.clear();
+                                }
+                              });
+                            },
+                            hint: vehicles.isEmpty
+                                ? const Text('لا توجد سيارات متاحة')
+                                : null,
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _basicSalaryController,
+                        decoration: const InputDecoration(
+                          labelText: 'الراتب الأساسي',
+                          prefixIcon: Icon(Icons.monetization_on_outlined),
+                        ),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        validator: (value) =>
+                            value?.isEmpty == true ? 'مطلوب' : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                value: _selectedStatus,
+                decoration: const InputDecoration(
+                  labelText: 'الحالة',
+                  prefixIcon: Icon(Icons.toggle_on_outlined),
+                ),
+                items: const [
+                  DropdownMenuItem(value: 'active', child: Text('نشط')),
+                  DropdownMenuItem(value: 'inactive', child: Text('غير نشط')),
+                ],
+                onChanged: (value) {
+                  setState(() => _selectedStatus = value!);
+                },
+              ),
+              SizedBox(height: isMobile ? 16 : 24),
+
+              // أزرار عمودية للموبايل
+              if (isMobile) ...[
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton.icon(
+                    onPressed: _addDriver,
+                    icon: const Icon(Icons.add, size: 20),
+                    label: const Text('إضافة السائق'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primaryPink,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: _clearForm,
+                    icon: const Icon(Icons.refresh, size: 20),
+                    label: const Text('إعادة تعيين'),
+                    style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      side: BorderSide(color: Colors.grey.shade300),
+                      foregroundColor: Colors.grey.shade700,
+                    ),
+                  ),
+                ),
+              ] else ...[
+                // أزرار أفقية لسطح المكتب
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: _addDriver,
+                        icon: const Icon(Icons.add, size: 20),
+                        label: const Text('إضافة السائق'),
+                        style: ElevatedButton.styleFrom(
+                          backgroundColor: AppColors.primaryPink,
+                          foregroundColor: Colors.white,
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: _clearForm,
+                        icon: const Icon(Icons.refresh, size: 20),
+                        label: const Text('إعادة تعيين'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          side: BorderSide(color: Colors.grey.shade300),
+                          foregroundColor: Colors.grey.shade700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDriversListSection(bool isMobile) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 20,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Padding(
+        padding: EdgeInsets.all(isMobile ? 16 : 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // تصميم عمودي للموبايل
+            if (isMobile) ...[
+              Text(
+                'قائمة السائقين',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                  color: AppColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _searchController,
+                decoration: InputDecoration(
+                  hintText: 'بحث...',
+                  prefixIcon: const Icon(Icons.search, size: 20),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 8,
+                  ),
+                  filled: true,
+                  fillColor: Colors.grey.shade50,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+                onChanged: (value) {
+                  setState(() => _isSearching = value.isNotEmpty);
+                },
+              ),
+            ] else ...[
+              // تصميم أفقي لسطح المكتب
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    'قائمة السائقين',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 250,
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: 'بحث...',
+                        prefixIcon: const Icon(Icons.search, size: 20),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 8,
+                        ),
+                        filled: true,
+                        fillColor: Colors.grey.shade50,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                      onChanged: (value) {
+                        setState(() => _isSearching = value.isNotEmpty);
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ],
+            SizedBox(height: isMobile ? 16 : 20),
+            StreamBuilder<List<Driver>>(
+              stream: _isSearching
+                  ? _firebaseService.searchDrivers(_searchController.text)
+                  : _firebaseService.getDriversStream(),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(32.0),
+                      child: CircularProgressIndicator(),
+                    ),
+                  );
+                }
+
+                if (snapshot.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(32.0),
+                      child: Text('حدث خطأ: ${snapshot.error}'),
+                    ),
+                  );
+                }
+
+                final drivers = snapshot.data ?? [];
+
+                if (drivers.isEmpty) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(48.0),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.people_outline,
+                            size: 64,
+                            color: Colors.grey.shade300,
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'لا يوجد سائقين حالياً',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.grey.shade400,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return GridView.builder(
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  padding: EdgeInsets.zero,
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: isMobile ? 2 : 4,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 16,
+                    childAspectRatio:
+                        0.6, // Adjusted to prevent overflow with 5 buttons
+                  ),
+                  itemCount: drivers.length,
+                  itemBuilder: (context, index) {
+                    final driver = drivers[index];
+                    return _buildSquareDriverCard(driver, context);
+                  },
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSquareDriverCard(Driver driver, BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+        border: Border.all(color: Colors.grey.shade100),
+      ),
+      child: Column(
+        children: [
+          const SizedBox(height: 16),
+          // 1. Avatar and Status
+          Stack(
+            alignment: Alignment.bottomRight,
+            children: [
+              Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: driver.status == 'active'
+                        ? const Color(0xFF10B981).withValues(alpha: 0.3)
+                        : const Color(0xFFEF4444).withValues(alpha: 0.3),
+                    width: 3,
+                  ),
+                ),
+                child: CircleAvatar(
+                  radius: 32,
+                  backgroundColor: driver.status == 'active'
+                      ? const Color(0xFF10B981).withValues(alpha: 0.1)
+                      : const Color(0xFFEF4444).withValues(alpha: 0.1),
+                  child: Text(
+                    driver.name[0].toUpperCase(),
+                    style: TextStyle(
+                      color: driver.status == 'active'
+                          ? const Color(0xFF10B981)
+                          : const Color(0xFFEF4444),
+                      fontWeight: FontWeight.bold,
+                      fontSize: 24,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // 2. Driver Info
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12.0),
+            child: Column(
+              children: [
+                Text(
+                  driver.name,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  driver.phone,
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                ),
+                Text(
+                  driver.vehicleNumber,
+                  style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                ),
+              ],
+            ),
+          ),
+
+          const Spacer(),
+
+          // 3. Vertical Action Buttons with elegant styling
+          Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 12.0,
+              vertical: 12.0,
+            ),
+            child: Column(
+              children: [
+                _buildActionButton(
+                  context,
+                  label: 'عمل اضافي',
+                  icon: Icons.more_time_outlined,
+                  color: AppColors.primaryPink,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            DriverDetailsScreen(driver: driver),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(height: 8),
+                _buildActionButton(
+                  context,
+                  label: 'التقارير',
+                  icon: Icons.assessment_outlined,
+                  color: const Color(0xFF9C27B0),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            DriverReportsScreen(driver: driver),
+                      ),
+                    );
+                  },
+                ),
+                if (_currentUser?.canManageDrivers ?? false) ...[
+                  const SizedBox(height: 8),
+                  _buildActionButton(
+                    context,
+                    label: 'تعديل',
+                    icon: Icons.edit_outlined,
+                    color: const Color(0xFF10B981),
+                    onTap: () => _showEditDialog(driver),
+                  ),
+                  const SizedBox(height: 8),
+                  // Change Password Button on Card - Always Visible
+                  _buildActionButton(
+                    context,
+                    label: 'كلمة المرور',
+                    icon: Icons.lock_reset_outlined,
+                    color: Colors.orange.shade700,
+                    onTap: () async {
+                      if (driver.email == null || driver.email!.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text(
+                              'يجب إضافة بريد إلكتروني للسائق أولاً لتغيير كلمة المرور',
+                            ),
+                            backgroundColor: Colors.orange,
+                          ),
+                        );
+                        return;
+                      }
+
+                      final confirmReset = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('تغيير كلمة المرور'),
+                          content: Text(
+                            'سيتم إرسال رابط إعادة تعيين كلمة المرور إلى البريد الإلكتروني: ${driver.email}',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, false),
+                              child: const Text('إلغاء'),
+                            ),
+                            ElevatedButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              child: const Text('إرسال'),
+                            ),
+                          ],
+                        ),
+                      );
+
+                      if (confirmReset == true) {
+                        try {
+                          await _authService.resetPassword(driver.email!);
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                  'تم إرسال رابط إعادة التعيين بنجاح',
+                                ),
+                                backgroundColor: Colors.green,
+                              ),
+                            );
+                          }
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text('فشل في الإرسال: $e'),
+                                backgroundColor: Colors.red,
+                              ),
+                            );
+                          }
+                        }
+                      }
+                    },
+                  ),
+                  const SizedBox(height: 8),
+                  _buildActionButton(
+                    context,
+                    label: 'حذف',
+                    icon: Icons.delete_outline,
+                    color: const Color(0xFFEF4444),
+                    onTap: () => _deleteDriver(driver),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionButton(
+    BuildContext context, {
+    required String label,
+    required IconData icon,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: color.withValues(alpha: 0.2), width: 1),
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 18, color: color),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 13,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

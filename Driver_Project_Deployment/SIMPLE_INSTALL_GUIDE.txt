@@ -1,0 +1,73 @@
+========================================
+SIMPLE INSTALLATION GUIDE
+========================================
+
+If the automatic installer (install_certificate.bat) doesn't work,
+follow these simple manual steps:
+
+========================================
+METHOD 1: Manual Certificate Installation
+========================================
+
+Step 1: Install Certificate
+---------------------------
+1. Find the file: CERTIFICATE.pfx
+2. Double-click on it
+3. Select "Local Machine" → Click Next
+4. Click Next (file path is correct)
+5. Enter password: 123456
+6. Click Next
+7. Select "Automatically select the certificate store"
+8. Click Next → Click Finish
+9. You should see "The import was successful"
+
+Step 2: Install Application
+---------------------------
+1. Find the file: driver_project_windows_installer_signed.msix
+2. Double-click on it
+3. Click "Install" button
+4. Wait for installation to complete
+5. Launch "Driver Project" from Start Menu
+
+========================================
+METHOD 2: Developer Mode (Alternative)
+========================================
+
+If you don't want to install the certificate:
+
+1. Open Windows Settings
+2. Go to: System → For developers
+3. Turn ON "Developer Mode"
+4. Double-click: driver_project_windows_installer_signed.msix
+5. Click "Install" despite the warning
+6. Done!
+
+========================================
+TROUBLESHOOTING
+========================================
+
+Q: I get "file not found" error
+A: Make sure you extract ALL files from the ZIP first
+
+Q: Certificate installation says "invalid password"
+A: The password is exactly: 123456 (no spaces)
+
+Q: Double-clicking CERTIFICATE.pfx does nothing
+A: Right-click it → Select "Install PFX" → Continue with steps above
+
+Q: MSIX won't install even after certificate
+A: Try Method 2 (Developer Mode) instead
+
+Q: Can I install without admin rights?
+A: Yes! Use Developer Mode (Method 2) - no admin needed
+
+========================================
+STILL NOT WORKING?
+========================================
+
+Contact your system administrator or:
+1. Make sure Windows is updated (Windows 10 1809+ or Windows 11)
+2. Temporarily disable antivirus during installation
+3. Check if your organization blocks app sideloading
+
+========================================

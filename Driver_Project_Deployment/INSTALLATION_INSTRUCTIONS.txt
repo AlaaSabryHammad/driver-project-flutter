@@ -1,0 +1,114 @@
+========================================
+Driver Project - Installation Instructions
+========================================
+
+WINDOWS INSTALLATION (3 Easy Steps):
+------------------------------------
+
+Step 1: Copy these files to the target PC
+   - driver_project_windows_installer_signed.msix
+   - CERTIFICATE.pfx
+   - install_certificate.bat
+
+Step 2: Install the Certificate (One-time setup)
+   Method A - Using the Batch Script (Easiest):
+   1. Right-click on "install_certificate.bat"
+   2. Select "Run as administrator"
+   3. Press any key when prompted
+   4. Wait for "Certificate installed successfully!" message
+
+   Method B - Manual Installation:
+   1. Right-click on "CERTIFICATE.pfx"
+   2. Select "Install PFX"
+   3. Choose "Local Machine" (recommended) or "Current User"
+   4. Click Next
+   5. Enter password: 123456
+   6. Click Next → Next → Finish
+
+Step 3: Install the Application
+   1. Double-click "driver_project_windows_installer_signed.msix"
+   2. Click "Install" button (the warning should be gone now)
+   3. Wait for installation to complete
+   4. Launch "Driver Project" from Start Menu
+
+========================================
+
+ALTERNATIVE METHOD (If certificate installation fails):
+-------------------------------------------------------
+Enable Developer Mode:
+1. Open Windows Settings
+2. Go to: Privacy & Security > For developers
+3. Turn on "Developer Mode"
+4. Double-click the MSIX file and install
+
+========================================
+
+ANDROID INSTALLATION:
+--------------------
+1. Copy "driver_project_android.apk" to your Android device
+2. Open the APK file on your device
+3. Allow installation from unknown sources if prompted
+4. Follow the installation prompts
+5. Launch "Driver Project" app
+
+========================================
+
+TROUBLESHOOTING:
+---------------
+
+Windows Installation Issues:
+Q: Still seeing "Publisher: Unknown" warning?
+A: The certificate wasn't installed properly. Try Method B (Manual Installation)
+   or enable Developer Mode as alternative.
+
+Q: Installation fails with error?
+A: Make sure you're running "install_certificate.bat" as Administrator
+   (Right-click → Run as administrator)
+
+Q: App won't launch after installation?
+A: Make sure your Windows is up to date (Windows 10 version 1809 or later)
+
+Android Installation Issues:
+Q: "App not installed" error?
+A: Enable "Install unknown apps" for your file manager in Settings
+
+========================================
+
+TECHNICAL DETAILS:
+-----------------
+File Sizes:
+   - Windows Installer (MSIX): ~28 MB
+   - Android APK: ~58 MB
+   - Certificate File: ~3 KB
+
+System Requirements:
+   Windows: Windows 10 (1809+) or Windows 11
+   Android: Android 5.0 (API level 21) or higher
+
+What's Included:
+   - Complete Flutter application with all dependencies
+   - Firebase integration (Cloud Firestore, Auth, Storage)
+   - PDF generation and printing support
+   - Arabic language support (RTL)
+   - No additional software installation required
+
+Certificate Info:
+   - Publisher: CN=Driver Management
+   - Password: 123456
+   - Type: Self-signed certificate (for development)
+   - Note: For production, consider using a proper code signing certificate
+
+========================================
+
+IMPORTANT NOTES:
+---------------
+✓ The certificate only needs to be installed ONCE per PC
+✓ After certificate installation, the MSIX can be installed normally
+✓ All runtime dependencies (DLLs, Visual C++ Runtime) are included
+✓ No internet connection required for installation
+✓ App data is stored locally and synced with Firebase
+
+========================================
+Created: January 15, 2026
+Version: 1.0.0
+========================================

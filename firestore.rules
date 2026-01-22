@@ -1,0 +1,66 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function getUserRole() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role;
+    }
+    
+    function isAdmin() {
+      return isAuthenticated() && getUserRole() == 'admin';
+    }
+    
+    function isManager() {
+      return isAuthenticated() && getUserRole() == 'manager';
+    }
+    
+    function isMonitor() {
+      return isAuthenticated() && getUserRole() == 'monitor';
+    }
+    
+    function canWrite() {
+      return isAdmin() || isManager();
+    }
+    
+    // Users collection - only admins can read/write
+    match /users/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdmin();
+    }
+    
+    // Drivers collection
+    match /drivers/{driverId} {
+      // Everyone authenticated can read
+      allow read: if isAuthenticated();
+      
+      // Only admins and managers can create
+      allow create: if canWrite();
+      
+      // Only admins and managers can update
+      allow update: if canWrite();
+      
+      // Only admins and managers can delete
+      allow delete: if canWrite();
+    }
+    
+    // Work records collection
+    match /work_records/{recordId} {
+      // Everyone authenticated can read
+      allow read: if isAuthenticated();
+      
+      // Only authenticated users can create (monitors can add records)
+      allow create: if isAuthenticated();
+      
+      // Only admins and managers can update
+      allow update: if canWrite();
+      
+      // Only admins and managers can delete
+      allow delete: if canWrite();
+    }
+  }
+}
