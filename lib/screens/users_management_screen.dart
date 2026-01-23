@@ -57,8 +57,9 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                     keyboardType: TextInputType.emailAddress,
                     validator: (value) {
                       if (value?.isEmpty == true) return 'مطلوب';
-                      if (!value!.contains('@'))
+                      if (!value!.contains('@')) {
                         return 'بريد إلكتروني غير صالح';
+                      }
                       return null;
                     },
                   ),
@@ -72,8 +73,9 @@ class _UsersManagementScreenState extends State<UsersManagementScreen> {
                     obscureText: true,
                     validator: (value) {
                       if (value?.isEmpty == true) return 'مطلوب';
-                      if (value!.length < 6)
+                      if (value!.length < 6) {
                         return 'يجب أن تكون 6 أحرف على الأقل';
+                      }
                       return null;
                     },
                   ),

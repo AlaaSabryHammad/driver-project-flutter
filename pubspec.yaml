@@ -103,8 +103,8 @@ msix_config:
   msix_version: 1.0.0.0
   logo_path: assets\logo.jpg
   capabilities: internetClient
-  # certificate_path: CERTIFICATE.pfx  # Commented out to generate a new dev certificate
-  # certificate_password: 123456
+  certificate_path: CERTIFICATE.pfx
+  certificate_password: 123456
   install_certificate: true
 
 # For information on the generic Dart part of this file, see the

@@ -375,21 +375,25 @@ class _DriversScreenState extends State<DriversScreen> {
 
                             try {
                               await _authService.resetPassword(driver.email!);
-                              messenger.showSnackBar(
-                                const SnackBar(
-                                  content: Text(
-                                    'تم إرسال رابط إعادة التعيين بنجاح',
+                              if (mounted) {
+                                messenger.showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'تم إرسال رابط إعادة التعيين بنجاح',
+                                    ),
+                                    backgroundColor: Colors.green,
                                   ),
-                                  backgroundColor: Colors.green,
-                                ),
-                              );
+                                );
+                              }
                             } catch (e) {
-                              messenger.showSnackBar(
-                                SnackBar(
-                                  content: Text('فشل في الإرسال: $e'),
-                                  backgroundColor: Colors.red,
-                                ),
-                              );
+                              if (mounted) {
+                                messenger.showSnackBar(
+                                  SnackBar(
+                                    content: Text('فشل في الإرسال: $e'),
+                                    backgroundColor: Colors.red,
+                                  ),
+                                );
+                              }
                             }
                           }
                         },
@@ -656,8 +660,9 @@ class _DriversScreenState extends State<DriversScreen> {
                   obscureText: true,
                   validator: (value) {
                     if (value?.isEmpty == true) return 'مطلوب';
-                    if (value!.length < 6)
+                    if (value!.length < 6) {
                       return 'يجب أن تكون 6 أحرف على الأقل';
+                    }
                     return null;
                   },
                 ),
@@ -807,8 +812,9 @@ class _DriversScreenState extends State<DriversScreen> {
                         obscureText: true,
                         validator: (value) {
                           if (value?.isEmpty == true) return 'مطلوب';
-                          if (value!.length < 6)
+                          if (value!.length < 6) {
                             return 'يجب أن تكون 6 أحرف على الأقل';
+                          }
                           return null;
                         },
                       ),
@@ -1130,23 +1136,40 @@ class _DriversScreenState extends State<DriversScreen> {
                   );
                 }
 
-                return GridView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  padding: EdgeInsets.zero,
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: isMobile ? 2 : 4,
-                    crossAxisSpacing: 16,
-                    mainAxisSpacing: 16,
-                    childAspectRatio:
-                        0.6, // Adjusted to prevent overflow with 5 buttons
-                  ),
-                  itemCount: drivers.length,
-                  itemBuilder: (context, index) {
-                    final driver = drivers[index];
-                    return _buildSquareDriverCard(driver, context);
-                  },
-                );
+                if (isMobile) {
+                  // Use ListView for mobile to allow dynamic height
+                  return ListView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    itemCount: drivers.length,
+                    itemBuilder: (context, index) {
+                      final driver = drivers[index];
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 16.0),
+                        child: _buildSquareDriverCard(driver, context),
+                      );
+                    },
+                  );
+                } else {
+                  // Use GridView for desktop
+                  return GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    padding: EdgeInsets.zero,
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                      crossAxisCount: 4,
+                      crossAxisSpacing: 16,
+                      mainAxisSpacing: 16,
+                      childAspectRatio: 0.65,
+                    ),
+                    itemCount: drivers.length,
+                    itemBuilder: (context, index) {
+                      final driver = drivers[index];
+                      return _buildSquareDriverCard(driver, context);
+                    },
+                  );
+                }
               },
             ),
           ],
@@ -1226,18 +1249,24 @@ class _DriversScreenState extends State<DriversScreen> {
                 Text(
                   driver.phone,
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 Text(
                   driver.vehicleNumber,
                   style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                  textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),
           ),
 
-          const Spacer(),
+          const SizedBox(height: 10),
 
-          // 3. Vertical Action Buttons with elegant styling
+          // 3. Horizontal Action Buttons with elegant styling
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 12.0,
@@ -1381,6 +1410,7 @@ class _DriversScreenState extends State<DriversScreen> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
+          width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.08),

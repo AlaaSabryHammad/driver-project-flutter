@@ -3,9 +3,11 @@ import 'package:intl/intl.dart';
 import '../core/theme/app_theme.dart';
 import '../models/vehicle_model.dart';
 import '../models/fuel_record_model.dart';
-
+import '../models/accident_report_model.dart';
 import '../models/maintenance_report_model.dart';
+import '../models/user_model.dart';
 import '../services/firebase_service.dart';
+import '../services/auth_service.dart';
 import 'vehicle_details_screen.dart';
 
 class VehiclesScreen extends StatefulWidget {
@@ -17,14 +19,30 @@ class VehiclesScreen extends StatefulWidget {
 
 class _VehiclesScreenState extends State<VehiclesScreen> {
   final FirebaseService _firebaseService = FirebaseService();
+  final AuthService _authService = AuthService();
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
   String _statusFilter = 'all';
+  UserModel? _currentUser;
 
   @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
+  void initState() {
+    super.initState();
+    _loadUserData();
+  }
+
+  Future<void> _loadUserData() async {
+    try {
+      final user = _authService.currentUser;
+      if (user != null) {
+        final userData = await _authService.getUserData(user.uid);
+        setState(() {
+          _currentUser = userData;
+        });
+      }
+    } catch (e) {
+      // Handle error
+    }
   }
 
   void _showAddEditDialog({Vehicle? vehicle}) {
@@ -375,13 +393,17 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
 
   Widget _buildDialogLabel(String text, bool required) {
     return Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          text,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            color: AppColors.textPrimary,
+        Flexible(
+          child: Text(
+            text,
+            style: const TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+              color: AppColors.textPrimary,
+            ),
+            overflow: TextOverflow.ellipsis,
           ),
         ),
         if (required) ...[
@@ -403,6 +425,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     required String hint,
     required IconData icon,
     TextInputType? keyboardType,
+    int maxLines = 1,
   }) {
     return Container(
       decoration: BoxDecoration(
@@ -412,13 +435,15 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
       child: TextField(
         controller: controller,
         keyboardType: keyboardType,
+        maxLines: maxLines,
+        style: const TextStyle(fontSize: 14, overflow: TextOverflow.ellipsis),
         decoration: InputDecoration(
           hintText: hint,
           hintStyle: const TextStyle(color: AppColors.textLight),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 14,
+            horizontal: 12,
+            vertical: 12,
           ),
           prefixIcon: Icon(icon, color: AppColors.textSecondary, size: 20),
         ),
@@ -766,6 +791,390 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     );
   }
 
+  void _showAddAccidentDialog(Vehicle vehicle) {
+    final TextEditingController locationController = TextEditingController();
+    final TextEditingController descriptionController = TextEditingController();
+    final TextEditingController costController = TextEditingController();
+    final TextEditingController notesController = TextEditingController();
+    DateTime selectedDate = DateTime.now();
+    String selectedSeverity = 'minor'; // Default severity
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => Dialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: Container(
+            width: MediaQuery.of(context).size.width * 0.95,
+            constraints: BoxConstraints(maxWidth: 450, minWidth: 280),
+            padding: const EdgeInsets.all(16),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppColors.error.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.car_crash_outlined,
+                          color: AppColors.error,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'تسجيل تقرير حادث',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: AppColors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'السيارة: ${vehicle.plateNumber}',
+                              style: const TextStyle(
+                                fontSize: 13,
+                                color: AppColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        onPressed: () => Navigator.pop(context),
+                        icon: const Icon(
+                          Icons.close,
+                          color: AppColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Date picker
+                  _buildDialogLabel('تاريخ الحادث', true),
+                  const SizedBox(height: 6),
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: selectedDate,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime.now(),
+                        locale: const Locale('ar'),
+                      );
+                      if (picked != null) {
+                        setDialogState(() {
+                          selectedDate = picked;
+                        });
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: AppColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.calendar_today,
+                            color: AppColors.textSecondary,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            DateFormat('yyyy/MM/dd').format(selectedDate),
+                            style: const TextStyle(
+                              fontSize: 14,
+                              color: AppColors.textPrimary,
+                            ),
+                          ),
+                          const Spacer(),
+                          const Icon(
+                            Icons.arrow_drop_down,
+                            color: AppColors.textSecondary,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Location and Cost row
+                  Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildDialogLabel('موقع الحادث', true),
+                            const SizedBox(height: 8),
+                            _buildDialogTextField(
+                              controller: locationController,
+                              hint: 'الموقع',
+                              icon: Icons.location_on_outlined,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _buildDialogLabel('التكلفة المقدرة', false),
+                            const SizedBox(height: 8),
+                            _buildDialogTextField(
+                              controller: costController,
+                              hint: '0.0',
+                              icon: Icons.attach_money,
+                              keyboardType:
+                                  const TextInputType.numberWithOptions(
+                                    decimal: true,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Severity
+                  _buildDialogLabel('خطورة الحادث', true),
+                  const SizedBox(height: 6),
+                  Wrap(
+                    spacing: 4.0,
+                    runSpacing: 4.0,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      SizedBox(
+                        width: 100,
+                        child: RadioListTile<String>(
+                          title: const Text(
+                            'بسيط',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          value: 'minor',
+                          groupValue: selectedSeverity,
+                          onChanged: (value) {
+                            setDialogState(() => selectedSeverity = value!);
+                          },
+                          activeColor: Colors.green,
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 100,
+                        child: RadioListTile<String>(
+                          title: const Text(
+                            'متوسط',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          value: 'moderate',
+                          groupValue: selectedSeverity,
+                          onChanged: (value) {
+                            setDialogState(() => selectedSeverity = value!);
+                          },
+                          activeColor: Colors.orange,
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                      SizedBox(
+                        width: 100,
+                        child: RadioListTile<String>(
+                          title: const Text(
+                            'خطير',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          value: 'severe',
+                          groupValue: selectedSeverity,
+                          onChanged: (value) {
+                            setDialogState(() => selectedSeverity = value!);
+                          },
+                          activeColor: Colors.red,
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Description
+                  _buildDialogLabel('وصف الحادث', true),
+                  const SizedBox(height: 6),
+                  _buildDialogTextField(
+                    controller: descriptionController,
+                    hint: 'اكتب وصفاً مختصراً للحادث...',
+                    icon: Icons.description_outlined,
+                    maxLines: 3,
+                  ),
+                  const SizedBox(height: 12),
+
+                  // Notes
+                  _buildDialogLabel('ملاحظات إضافية', false),
+                  const SizedBox(height: 6),
+                  _buildDialogTextField(
+                    controller: notesController,
+                    hint: 'أي تفاصيل أخرى...',
+                    icon: Icons.note_alt_outlined,
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Action buttons
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          style: TextButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                              side: const BorderSide(color: AppColors.border),
+                            ),
+                          ),
+                          child: const Text(
+                            'إلغاء',
+                            style: TextStyle(
+                              color: AppColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        flex: 2,
+                        child: ElevatedButton(
+                          onPressed: () async {
+                            if (locationController.text.isEmpty ||
+                                descriptionController.text.isEmpty) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: const Text(
+                                    'يرجى إدخال الموقع والوصف',
+                                  ),
+                                  backgroundColor: Colors.red.shade400,
+                                  behavior: SnackBarBehavior.floating,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                ),
+                              );
+                              return;
+                            }
+
+                            final report = AccidentReport(
+                              id: '',
+                              vehicleId: vehicle.id!,
+                              vehiclePlateNumber: vehicle.plateNumber,
+                              driverId: vehicle.driverId,
+                              driverName: vehicle.driverName,
+                              accidentDate: selectedDate,
+                              location: locationController.text,
+                              description: descriptionController.text,
+                              severity: selectedSeverity,
+                              estimatedCost: double.tryParse(
+                                costController.text,
+                              ),
+                              status: 'reported',
+                              notes: notesController.text.isNotEmpty
+                                  ? notesController.text
+                                  : null,
+                              createdAt: DateTime.now(),
+                            );
+
+                            try {
+                              await _firebaseService.addAccidentReport(report);
+                              if (mounted) {
+                                Navigator.pop(context);
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: const Text(
+                                      'تم تسجيل الحادث بنجاح',
+                                    ),
+                                    backgroundColor: Colors.green.shade400,
+                                    behavior: SnackBarBehavior.floating,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                );
+                              }
+                            } catch (e) {
+                              if (mounted) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('خطأ: $e'),
+                                    backgroundColor: Colors.red.shade400,
+                                    behavior: SnackBarBehavior.floating,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                  ),
+                                );
+                              }
+                            }
+                          },
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppColors.error,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            elevation: 0,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(Icons.save_outlined, size: 18),
+                              SizedBox(width: 6),
+                              Text(
+                                'حفظ',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   void _deleteVehicle(Vehicle vehicle) {
     showDialog(
       context: context,
@@ -1052,38 +1461,61 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                   }
 
                   final isMobile = MediaQuery.of(context).size.width < 600;
-                  return GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: EdgeInsets.zero,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: isMobile ? 2 : 4,
-                      crossAxisSpacing: 16,
-                      mainAxisSpacing: 16,
-                      childAspectRatio: 0.58,
-                    ),
-                    itemCount: filteredVehicles.length,
-                    itemBuilder: (context, index) {
-                      final vehicle = filteredVehicles[index];
-                      return _buildSquareVehicleCard(vehicle, isMobile);
-                    },
-                  );
+                  if (isMobile) {
+                    // Use ListView for mobile to allow dynamic height
+                    return ListView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.zero,
+                      itemCount: filteredVehicles.length,
+                      itemBuilder: (context, index) {
+                        final vehicle = filteredVehicles[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 16.0),
+                          child: _buildSquareVehicleCard(vehicle, isMobile),
+                        );
+                      },
+                    );
+                  } else {
+                    // Use GridView for desktop
+                    return GridView.builder(
+                      shrinkWrap: true,
+                      physics: const NeverScrollableScrollPhysics(),
+                      padding: EdgeInsets.zero,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 4,
+                        crossAxisSpacing: 16,
+                        mainAxisSpacing: 16,
+                        childAspectRatio: 0.55,
+                      ),
+                      itemCount: filteredVehicles.length,
+                      itemBuilder: (context, index) {
+                        final vehicle = filteredVehicles[index];
+                        return _buildSquareVehicleCard(vehicle, isMobile);
+                      },
+                    );
+                  }
                 },
               ),
             ),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _showAddEditDialog(),
-        backgroundColor: AppColors.primaryPink,
-        elevation: 4,
-        icon: const Icon(Icons.add, color: Colors.white),
-        label: const Text(
-          'إضافة سيارة',
-          style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
-        ),
-      ),
+      floatingActionButton: _currentUser?.role != UserRole.monitor
+          ? FloatingActionButton.extended(
+              onPressed: () => _showAddEditDialog(),
+              backgroundColor: AppColors.primaryPink,
+              elevation: 4,
+              icon: const Icon(Icons.add, color: Colors.white),
+              label: const Text(
+                'إضافة سيارة',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            )
+          : null,
     );
   }
 
@@ -1176,6 +1608,8 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                     fontSize: 18,
                   ),
                   textAlign: TextAlign.center,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -1189,9 +1623,9 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
             ),
           ),
 
-          const Spacer(),
+          const SizedBox(height: 10),
 
-          // 3. Vertical Action Buttons
+          // 3. Horizontal Action Buttons
           Padding(
             padding: const EdgeInsets.symmetric(
               horizontal: 12.0,
@@ -1233,19 +1667,29 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                 const SizedBox(height: 8),
                 _buildActionButton(
                   context,
-                  label: 'تعديل',
-                  icon: Icons.edit_outlined,
-                  color: const Color(0xFF10B981),
-                  onTap: () => _showAddEditDialog(vehicle: vehicle),
+                  label: 'تقرير حادث',
+                  icon: Icons.car_crash_outlined,
+                  color: AppColors.error,
+                  onTap: () => _showAddAccidentDialog(vehicle),
                 ),
-                const SizedBox(height: 8),
-                _buildActionButton(
-                  context,
-                  label: 'حذف',
-                  icon: Icons.delete_outline,
-                  color: const Color(0xFFEF4444),
-                  onTap: () => _deleteVehicle(vehicle),
-                ),
+                if (_currentUser?.role != UserRole.monitor) ...[
+                  const SizedBox(height: 8),
+                  _buildActionButton(
+                    context,
+                    label: 'تعديل',
+                    icon: Icons.edit_outlined,
+                    color: const Color(0xFF10B981),
+                    onTap: () => _showAddEditDialog(vehicle: vehicle),
+                  ),
+                  const SizedBox(height: 8),
+                  _buildActionButton(
+                    context,
+                    label: 'حذف',
+                    icon: Icons.delete_outline,
+                    color: const Color(0xFFEF4444),
+                    onTap: () => _deleteVehicle(vehicle),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1347,13 +1791,14 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
                               );
                             }
                           } catch (e) {
-                            if (mounted)
+                            if (mounted) {
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
                                   content: Text('خطأ: $e'),
                                   backgroundColor: Colors.red,
                                 ),
                               );
+                            }
                           }
                         },
                         style: ElevatedButton.styleFrom(
@@ -1386,6 +1831,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
         onTap: onTap,
         borderRadius: BorderRadius.circular(10),
         child: Container(
+          width: double.infinity,
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.08),

@@ -372,7 +372,6 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SingleChildScrollView(
         child: Builder(
           builder: (context) {
-            print('🏠🏠🏠 HOME SCREEN BUILD CALLED!');
             return Padding(
               padding: const EdgeInsets.all(24.0),
               child: Column(
@@ -387,11 +386,8 @@ class _HomeScreenState extends State<HomeScreen> {
                   Builder(
                     builder: (context) {
                       try {
-                        print('🔍🔍🔍 Building accounting section NOW!');
                         return _buildAccountingSection();
-                      } catch (e, stack) {
-                        print('❌❌❌ ERROR: $e');
-                        print('Stack: $stack');
+                      } catch (e) {
                         return Container(
                           padding: const EdgeInsets.all(20),
                           color: Colors.yellow,
@@ -496,7 +492,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildAccountingSection() {
-    print('🔍 BUILDING ACCOUNTING SECTION'); // Debug
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(

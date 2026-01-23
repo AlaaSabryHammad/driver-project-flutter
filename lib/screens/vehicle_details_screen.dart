@@ -761,14 +761,16 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen>
           child: StreamBuilder<List<FuelRecord>>(
             stream: _firebaseService.getFuelRecordsForVehicle(_vehicle.id!),
             builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting)
+              if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
+              }
               final records = snapshot.data ?? [];
-              if (records.isEmpty)
+              if (records.isEmpty) {
                 return _buildEmptyState(
                   Icons.local_gas_station_outlined,
                   'لا توجد سجلات وقود',
                 );
+              }
               return ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: records.length,
@@ -871,14 +873,16 @@ class _VehicleDetailsScreenState extends State<VehicleDetailsScreen>
           child: StreamBuilder<List<AccidentReport>>(
             stream: _firebaseService.getAccidentReportsForVehicle(_vehicle.id!),
             builder: (context, snapshot) {
-              if (snapshot.connectionState == ConnectionState.waiting)
+              if (snapshot.connectionState == ConnectionState.waiting) {
                 return const Center(child: CircularProgressIndicator());
+              }
               final reports = snapshot.data ?? [];
-              if (reports.isEmpty)
+              if (reports.isEmpty) {
                 return _buildEmptyState(
                   Icons.car_crash_outlined,
                   'لا توجد حوادث',
                 );
+              }
               return ListView.separated(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 itemCount: reports.length,

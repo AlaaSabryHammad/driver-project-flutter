@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
-import '../core/theme/app_theme.dart';
 import '../models/vehicle_model.dart';
 import '../services/firebase_service.dart';
 import '../screens/vehicle_details_screen.dart';
@@ -8,10 +7,7 @@ import '../screens/vehicle_details_screen.dart';
 class ExpiryAlertsWidget extends StatelessWidget {
   final int daysThreshold;
 
-  const ExpiryAlertsWidget({
-    super.key,
-    this.daysThreshold = 30,
-  });
+  const ExpiryAlertsWidget({super.key, this.daysThreshold = 30});
 
   @override
   Widget build(BuildContext context) {
@@ -40,12 +36,14 @@ class ExpiryAlertsWidget extends StatelessWidget {
             if (doc?.expiryDate == null) return;
             final daysLeft = doc!.expiryDate!.difference(DateTime.now()).inDays;
             if (daysLeft <= daysThreshold) {
-              expiringDocs.add(_ExpiringDocument(
-                vehicle: vehicle,
-                documentType: type,
-                documentInfo: doc,
-                daysLeft: daysLeft,
-              ));
+              expiringDocs.add(
+                _ExpiringDocument(
+                  vehicle: vehicle,
+                  documentType: type,
+                  documentInfo: doc,
+                  daysLeft: daysLeft,
+                ),
+              );
             }
           }
 
@@ -123,7 +121,9 @@ class ExpiryAlertsWidget extends StatelessWidget {
               const SizedBox(height: 16),
 
               // List of expiring documents
-              ...expiringDocs.take(5).map((doc) => _buildAlertItem(context, doc)),
+              ...expiringDocs
+                  .take(5)
+                  .map((doc) => _buildAlertItem(context, doc)),
 
               if (expiringDocs.length > 5) ...[
                 const SizedBox(height: 8),
@@ -179,9 +179,7 @@ class ExpiryAlertsWidget extends StatelessWidget {
           decoration: BoxDecoration(
             color: statusColor.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: statusColor.withValues(alpha: 0.2),
-            ),
+            border: Border.all(color: statusColor.withValues(alpha: 0.2)),
           ),
           child: Row(
             children: [

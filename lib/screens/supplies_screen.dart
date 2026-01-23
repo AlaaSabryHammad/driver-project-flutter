@@ -77,13 +77,13 @@ class _SuppliesScreenState extends State<SuppliesScreen> {
       );
 
       if (response.statusCode == 200 || response.statusCode == 201) {
-        print('✅ Webhook sent successfully: ${response.body}');
+        // Webhook sent successfully
       } else {
-        print('⚠️ Webhook failed with status: ${response.statusCode}');
+        // Webhook failed
       }
     } catch (e) {
       // Log error but don't fail the supply save operation
-      print('❌ Error sending webhook: $e');
+      // Error sending webhook: $e
     }
   }
 

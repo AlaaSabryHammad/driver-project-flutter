@@ -251,7 +251,7 @@ class _DriverReportsScreenState extends State<DriverReportsScreen> {
                   ),
                   _buildPdfStatItem(
                     'الإجمالي',
-                    '${totalDue.toStringAsFixed(2)}',
+                    totalDue.toStringAsFixed(2),
                     font,
                   ),
                 ],

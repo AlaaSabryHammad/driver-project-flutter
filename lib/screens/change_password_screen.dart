@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
-import '../core/theme/app_theme.dart';
 
 class ChangePasswordScreen extends StatefulWidget {
   const ChangePasswordScreen({super.key});
@@ -10,11 +9,13 @@ class ChangePasswordScreen extends StatefulWidget {
 }
 
 class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
-  final TextEditingController _currentPasswordController = TextEditingController();
+  final TextEditingController _currentPasswordController =
+      TextEditingController();
   final TextEditingController _newPasswordController = TextEditingController();
-  final TextEditingController _confirmPasswordController = TextEditingController();
+  final TextEditingController _confirmPasswordController =
+      TextEditingController();
   final AuthService _authService = AuthService();
-  
+
   bool _isLoading = false;
   bool _showCurrentPassword = false;
   bool _showNewPassword = false;
@@ -34,30 +35,38 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     final confirmPassword = _confirmPasswordController.text.trim();
 
     // Validation
-    if (currentPassword.isEmpty || newPassword.isEmpty || confirmPassword.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('يرجى ملء جميع الحقول')),
-      );
+    if (currentPassword.isEmpty ||
+        newPassword.isEmpty ||
+        confirmPassword.isEmpty) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('يرجى ملء جميع الحقول')));
       return;
     }
 
     if (newPassword.length < 6) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل')),
+        const SnackBar(
+          content: Text('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل'),
+        ),
       );
       return;
     }
 
     if (newPassword != confirmPassword) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('كلمة المرور الجديدة وتأكيدها غير متطابقين')),
+        const SnackBar(
+          content: Text('كلمة المرور الجديدة وتأكيدها غير متطابقين'),
+        ),
       );
       return;
     }
 
     if (currentPassword == newPassword) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('كلمة المرور الجديدة يجب أن تكون مختلفة عن القديمة')),
+        const SnackBar(
+          content: Text('كلمة المرور الجديدة يجب أن تكون مختلفة عن القديمة'),
+        ),
       );
       return;
     }
@@ -71,7 +80,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
         currentPassword: currentPassword,
         newPassword: newPassword,
       );
-      
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
@@ -84,10 +93,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(e.toString()),
-            backgroundColor: Colors.red,
-          ),
+          SnackBar(content: Text(e.toString()), backgroundColor: Colors.red),
         );
       }
     } finally {
@@ -102,9 +108,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('تغيير كلمة المرور'),
-      ),
+      appBar: AppBar(title: const Text('تغيير كلمة المرور')),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -125,17 +129,16 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       color: Theme.of(context).colorScheme.primary,
                     ),
                     const SizedBox(height: 24),
-                    
+
                     // Title
                     Text(
                       'تغيير كلمة المرور',
-                      style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.bold),
                       textAlign: TextAlign.center,
                     ),
                     const SizedBox(height: 32),
-                    
+
                     // Current password
                     TextField(
                       controller: _currentPasswordController,
@@ -145,7 +148,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                         prefixIcon: const Icon(Icons.lock),
                         suffixIcon: IconButton(
                           icon: Icon(
-                            _showCurrentPassword ? Icons.visibility_off : Icons.visibility,
+                            _showCurrentPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
                           ),
                           onPressed: () {
                             setState(() {
@@ -156,7 +161,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    
+
                     // New password
                     TextField(
                       controller: _newPasswordController,
@@ -166,7 +171,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
                           icon: Icon(
-                            _showNewPassword ? Icons.visibility_off : Icons.visibility,
+                            _showNewPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
                           ),
                           onPressed: () {
                             setState(() {
@@ -178,7 +185,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       ),
                     ),
                     const SizedBox(height: 16),
-                    
+
                     // Confirm password
                     TextField(
                       controller: _confirmPasswordController,
@@ -188,7 +195,9 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                         prefixIcon: const Icon(Icons.lock_outline),
                         suffixIcon: IconButton(
                           icon: Icon(
-                            _showConfirmPassword ? Icons.visibility_off : Icons.visibility,
+                            _showConfirmPassword
+                                ? Icons.visibility_off
+                                : Icons.visibility,
                           ),
                           onPressed: () {
                             setState(() {
@@ -199,7 +208,7 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                       ),
                     ),
                     const SizedBox(height: 24),
-                    
+
                     // Change password button
                     ElevatedButton(
                       onPressed: _isLoading ? null : _changePassword,
@@ -212,13 +221,15 @@ class _ChangePasswordScreenState extends State<ChangePasswordScreen> {
                               width: 20,
                               child: CircularProgressIndicator(
                                 strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.white,
+                                ),
                               ),
                             )
                           : const Text('تغيير كلمة المرور'),
                     ),
                     const SizedBox(height: 16),
-                    
+
                     // Cancel button
                     TextButton(
                       onPressed: () => Navigator.pop(context),

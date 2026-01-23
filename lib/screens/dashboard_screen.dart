@@ -396,15 +396,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 3:
         return const VehiclesScreen();
       case 4:
-        return const ProductsScreen();
+        return _currentUser?.role != UserRole.monitor
+            ? const ProductsScreen()
+            : const Center(child: Text('غير مصرح لك بالوصول'));
       case 5:
-        return const CompaniesScreen();
+        return _currentUser?.role != UserRole.monitor
+            ? const CompaniesScreen()
+            : const Center(child: Text('غير مصرح لك بالوصول'));
       case 6:
         return const SuppliesScreen();
       case 7:
-        return const ReceiptsScreen();
+        return _currentUser?.role != UserRole.monitor
+            ? const ReceiptsScreen()
+            : const Center(child: Text('غير مصرح لك بالوصول'));
       case 8:
-        return const OrganizationDocumentsScreen();
+        return _currentUser?.role != UserRole.monitor
+            ? const OrganizationDocumentsScreen()
+            : const Center(child: Text('غير مصرح لك بالوصول'));
       default:
         return _buildDashboard();
     }
@@ -814,31 +822,35 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
 
                 _buildSidebarSectionHeader('الحسابات والتوريدات'),
-                _buildSidebarItem(
-                  icon: Icons.inventory_2_rounded,
-                  title: 'المنتجات',
-                  index: 4,
-                ),
-                _buildSidebarItem(
-                  icon: Icons.business_rounded,
-                  title: 'الشركات',
-                  index: 5,
-                ),
+                if (_currentUser?.role != UserRole.monitor)
+                  _buildSidebarItem(
+                    icon: Icons.inventory_2_rounded,
+                    title: 'المنتجات',
+                    index: 4,
+                  ),
+                if (_currentUser?.role != UserRole.monitor)
+                  _buildSidebarItem(
+                    icon: Icons.business_rounded,
+                    title: 'الشركات',
+                    index: 5,
+                  ),
                 _buildSidebarItem(
                   icon: Icons.local_shipping_rounded,
                   title: 'التوريدات',
                   index: 6,
                 ),
-                _buildSidebarItem(
-                  icon: Icons.receipt_long_rounded,
-                  title: 'سندات القبض',
-                  index: 7,
-                ),
-                _buildSidebarItem(
-                  icon: Icons.folder_special_rounded,
-                  title: 'ملفات المؤسسة',
-                  index: 8,
-                ),
+                if (_currentUser?.role != UserRole.monitor)
+                  _buildSidebarItem(
+                    icon: Icons.receipt_long_rounded,
+                    title: 'سندات القبض',
+                    index: 7,
+                  ),
+                if (_currentUser?.role != UserRole.monitor)
+                  _buildSidebarItem(
+                    icon: Icons.folder_special_rounded,
+                    title: 'ملفات المؤسسة',
+                    index: 8,
+                  ),
               ],
             ),
           ),

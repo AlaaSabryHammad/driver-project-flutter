@@ -6,11 +6,11 @@ COMPLETE PACKAGE READY FOR DISTRIBUTION:
 ----------------------------------------
 
 Main Package:
-  Driver_Project_Complete_v1.0.zip (54 MB)
+  Driver_Project_Complete_v1.1.zip
 
   This ZIP contains:
-  ✓ Windows MSIX Installer (28 MB)
-  ✓ Android APK (58 MB)
+  ✓ Windows MSIX Installer
+  ✓ Android APK
   ✓ Certificate file (CERTIFICATE.pfx)
   ✓ Automatic certificate installer (install_certificate.bat)
   ✓ Complete installation instructions
@@ -18,14 +18,27 @@ Main Package:
 
 ========================================
 
+WHAT'S NEW IN THIS VERSION (v1.1):
+---------------------------
+✓ Added Accident Reporting Feature
+  - New "Report Accident" button in vehicle cards
+  - Detailed accident report form (Date, Location, Cost, Severity, Photos)
+  - Firebase integration for storing reports
+✓ Mobile-Responsive UI Improvements
+  - Fixed overflow issues in vehicle and driver cards
+  - Adjusted aspect ratios for better display on all screens
+✓ Role-Based Access Control
+  - Monitor users cannot edit/delete vehicles
+  - Admin/Manager/Driver roles retain full access
+
+========================================
+
 WHAT'S FIXED:
 -------------
+✓ UI overflow issues in card views resolved
 ✓ All Windows runtime dependencies included
-✓ No more DLL errors on other PCs
 ✓ Proper Windows installer package (MSIX)
 ✓ Self-signed certificate for trusted installation
-✓ Automatic certificate installer script
-✓ Complete documentation
 
 ========================================
 
@@ -33,7 +46,7 @@ HOW TO USE THIS PACKAGE:
 ------------------------
 
 1. DISTRIBUTE:
-   - Send "Driver_Project_Complete_v1.0.zip" to users
+   - Send "Driver_Project_Complete_v1.1.zip" to users
    - Or use the "Driver_Project_Deployment" folder directly
 
 2. USERS FOLLOW 3 STEPS:
@@ -48,82 +61,29 @@ HOW TO USE THIS PACKAGE:
 
 ========================================
 
-INDIVIDUAL FILES (if needed separately):
+INDIVIDUAL FILES:
 ---------------------------------------
 
 Windows Installation:
-  1. driver_project_windows_installer_signed.msix (28 MB)
-  2. CERTIFICATE.pfx (3 KB) - Password: 123456
+  1. driver_project_windows_installer_signed.msix
+  2. CERTIFICATE.pfx - Password: 123456
   3. install_certificate.bat
 
 Android Installation:
-  1. driver_project_android.apk (58 MB)
-
-========================================
-
-WHY THE CERTIFICATE IS NEEDED:
-------------------------------
-Windows requires app packages to be signed with a trusted
-certificate. Since this is a self-signed certificate for
-development, it needs to be installed manually first.
-
-For production deployment, consider:
-- Getting a proper code signing certificate from a Certificate Authority
-- Or publishing to Microsoft Store (handles certificates automatically)
-
-========================================
-
-TECHNICAL NOTES:
----------------
-- MSIX format: Modern Windows app packaging
-- Includes: Flutter runtime, Firebase SDK, PDF libraries, all DLLs
-- Certificate: Self-signed, CN=Driver Management
-- No additional software installation required
-- Works on Windows 10 (1809+) and Windows 11
-- Android supports API level 21+ (Android 5.0+)
+  1. driver_project_android.apk
 
 ========================================
 
 DEPLOYMENT LOCATIONS:
 --------------------
-All files are in:
-  d:\My Files\Al7maidy Files\Driver_project\driver_project_flutter\
-
 Main deployment package:
-  Driver_Project_Complete_v1.0.zip
+  Driver_Project_Complete_v1.1.zip
 
 Deployment folder:
   Driver_Project_Deployment\
 
-Individual installers:
-  driver_project_windows_installer_signed.msix
-  driver_project_android.apk
-
 ========================================
-
-SUCCESS INDICATORS:
-------------------
-✓ ZIP package created: 54 MB
-✓ All files included and tested
-✓ Installation instructions complete
-✓ Certificate installer script ready
-✓ Android APK included
-✓ No external dependencies required
-
-========================================
-
-NEXT STEPS FOR USERS:
----------------------
-1. Download/receive Driver_Project_Complete_v1.0.zip
-2. Extract to a folder
-3. Read README.txt
-4. Follow INSTALLATION_INSTRUCTIONS.txt
-5. Run install_certificate.bat as Admin
-6. Install the MSIX file
-7. Launch from Start Menu
-
-========================================
-Package Created: January 15, 2026
-Version: 1.0.0
+Package Created: January 22, 2026
+Version: 1.1.0
 Status: READY FOR DISTRIBUTION
 ========================================

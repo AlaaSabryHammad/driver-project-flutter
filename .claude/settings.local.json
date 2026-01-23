@@ -19,7 +19,11 @@
       "Bash(copy \"build\\\\app\\\\outputs\\\\flutter-apk\\\\app-release.apk\" \"Driver_Project_Deployment\\\\driver_project_android.apk\" /Y)",
       "Bash(copy \"build\\\\windows\\\\x64\\\\runner\\\\Release\\\\driver_project_flutter.msix\" \"Driver_Project_Deployment\\\\driver_project_windows_installer_signed.msix\" /Y)",
       "Bash(timeout:*)",
-      "Bash(xargs:*)"
+      "Bash(xargs:*)",
+      "Bash(git add:*)",
+      "Bash(git commit:*)",
+      "Bash(git push:*)",
+      "Bash(git reset:*)"
     ]
   }
 }

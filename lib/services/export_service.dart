@@ -375,15 +375,4 @@ class ExportService {
 
     return file;
   }
-
-  // Helper method to get basic work record description
-  static String _getWorkRecordDescription(WorkRecord record) {
-    String desc = 'ساعات إضافية: ${record.overtimeHours}';
-    if (record.hasBreakfast || record.hasLunch) {
-      desc += ' | وجبات: ';
-      if (record.hasBreakfast) desc += 'إفطار ';
-      if (record.hasLunch) desc += 'غداء';
-    }
-    return desc;
-  }
 }
