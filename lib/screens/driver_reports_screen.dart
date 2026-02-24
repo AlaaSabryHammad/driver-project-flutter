@@ -6,6 +6,7 @@ import 'package:printing/printing.dart';
 import '../core/theme/app_theme.dart';
 import '../models/driver_model.dart';
 import '../models/work_record_model.dart';
+import '../models/deduction_model.dart';
 import '../services/firebase_service.dart';
 
 class DriverReportsScreen extends StatefulWidget {
@@ -22,6 +23,10 @@ class _DriverReportsScreenState extends State<DriverReportsScreen> {
   DateTime? _startDate;
   DateTime? _endDate;
   bool _showDateFilter = false;
+  
+  bool _isLoading = true;
+  List<WorkRecord> _records = [];
+  List<Deduction> _deductions = [];
 
   @override
   void initState() {
@@ -30,6 +35,39 @@ class _DriverReportsScreenState extends State<DriverReportsScreen> {
     final now = DateTime.now();
     _startDate = DateTime(now.year, now.month, 1);
     _endDate = DateTime(now.year, now.month + 1, 0);
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    if (!mounted) return;
+    setState(() => _isLoading = true);
+    
+    try {
+      final start = _startDate ?? DateTime(2020);
+      final end = _endDate ?? DateTime(2030);
+
+      // Fetch both in parallel
+      final results = await Future.wait([
+        _firebaseService.getWorkRecordsByDateRange(widget.driver.id!, start, end).first,
+        _firebaseService.getDeductionsByDateRange(widget.driver.id!, start, end).first,
+      ]);
+
+      if (mounted) {
+        setState(() {
+          _records = results[0] as List<WorkRecord>;
+          _deductions = results[1] as List<Deduction>;
+          _isLoading = false;
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading driver reports: $e');
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('خطأ في تحميل البيانات: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _selectDateRange(BuildContext context) async {
@@ -61,10 +99,18 @@ class _DriverReportsScreenState extends State<DriverReportsScreen> {
         _startDate = picked.start;
         _endDate = picked.end;
       });
+      _loadData(); // Reload data when date range changes
     }
   }
 
-  Future<void> _generatePDF(List<WorkRecord> records) async {
+  // Generate PDF and other methods...
+
+  Future<void> _generatePDF(
+    List<WorkRecord> records,
+    List<Deduction> deductions,
+    double totalDeductions,
+    double netPayable,
+  ) async {
     final pdf = pw.Document();
 
     // Calculate totals for statistics summary
@@ -91,11 +137,11 @@ class _DriverReportsScreenState extends State<DriverReportsScreen> {
     double totalOvertimeCost = totalOvertimeHours * overtimeRate;
     double totalMealsCost =
         (totalBreakfast * breakfastPrice) + (totalLunch * lunchPrice);
-    double totalDue = totalOvertimeCost + totalMealsCost;
+    double totalAdditions = totalOvertimeCost + totalMealsCost;
 
     // Load Arabic Font
-    final font = await PdfGoogleFonts.cairoRegular();
-    final fontBold = await PdfGoogleFonts.cairoBold();
+    final font = await PdfGoogleFonts.amiriRegular();
+    final fontBold = await PdfGoogleFonts.amiriBold();
 
     pdf.addPage(
       pw.MultiPage(
@@ -249,11 +295,19 @@ class _DriverReportsScreenState extends State<DriverReportsScreen> {
                     height: 30,
                     color: const PdfColor(1, 1, 1, 0.3),
                   ),
-                  _buildPdfStatItem(
-                    'الإجمالي',
-                    totalDue.toStringAsFixed(2),
-                    font,
+                  _buildPdfStatItem('الإضافي', totalAdditions.toStringAsFixed(2), font),
+                  pw.Container(
+                    width: 1,
+                    height: 30,
+                    color: const PdfColor(1, 1, 1, 0.3),
                   ),
+                  _buildPdfStatItem('الاستقطاعات', totalDeductions.toStringAsFixed(2), font),
+                  pw.Container(
+                    width: 1,
+                    height: 30,
+                    color: const PdfColor(1, 1, 1, 0.3),
+                  ),
+                  _buildPdfStatItem('صافي المستحق', netPayable.toStringAsFixed(2), font),
                 ],
               ),
             ),
@@ -345,6 +399,79 @@ class _DriverReportsScreenState extends State<DriverReportsScreen> {
                 }),
               ],
             ),
+
+            // Deductions Table
+            if (deductions.isNotEmpty) ...[
+              pw.SizedBox(height: 20),
+              pw.Text(
+                'الاستقطاعات',
+                style: pw.TextStyle(fontSize: 16, fontWeight: pw.FontWeight.bold),
+              ),
+              pw.SizedBox(height: 10),
+              pw.Table(
+                border: pw.TableBorder.all(color: PdfColors.grey300),
+                children: [
+                  // Header Row
+                  pw.TableRow(
+                    decoration: const pw.BoxDecoration(color: PdfColors.orange50),
+                    children: [
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          'التاريخ',
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          'النوع',
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
+                      ),
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.all(8),
+                        child: pw.Text(
+                          'المبلغ',
+                          textAlign: pw.TextAlign.center,
+                          style: pw.TextStyle(fontWeight: pw.FontWeight.bold),
+                        ),
+                      ),
+                    ],
+                  ),
+                  // Data Rows
+                  ...deductions.map((deduction) {
+                    return pw.TableRow(
+                      children: [
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(8),
+                          child: pw.Text(
+                            DateFormat('yyyy-MM-dd').format(deduction.date),
+                            textAlign: pw.TextAlign.center,
+                          ),
+                        ),
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(8),
+                          child: pw.Text(
+                            deduction.type,
+                            textAlign: pw.TextAlign.center,
+                          ),
+                        ),
+                        pw.Padding(
+                          padding: const pw.EdgeInsets.all(8),
+                          child: pw.Text(
+                            deduction.amount.toStringAsFixed(2),
+                            textAlign: pw.TextAlign.center,
+                          ),
+                        ),
+                      ],
+                    );
+                  }),
+                ],
+              ),
+            ],
           ];
         },
       ),
@@ -459,199 +586,252 @@ class _DriverReportsScreenState extends State<DriverReportsScreen> {
   }
 
   Widget _buildReportsList() {
-    return StreamBuilder<List<WorkRecord>>(
-      stream: _showDateFilter
-          ? _firebaseService.getWorkRecordsByDateRange(
-              widget.driver.id!,
-              _startDate!,
-              _endDate!,
-            )
-          : _firebaseService.getWorkRecordsForDriver(widget.driver.id!),
-      builder: (context, snapshot) {
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Center(child: CircularProgressIndicator());
-        }
+    if (_isLoading) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            CircularProgressIndicator(color: AppColors.primaryPink),
+            SizedBox(height: 16),
+            Text('جاري تحميل التقارير...'),
+          ],
+        ),
+      );
+    }
 
-        if (snapshot.hasError) {
-          return Center(child: Text('حدث خطأ: ${snapshot.error}'));
-        }
+    final records = _records;
+    final deductions = _deductions;
 
-        final records = snapshot.data ?? [];
+    // Calculate totals
+    double totalOvertimeHours = 0;
+    int totalBreakfast = 0;
+    int totalLunch = 0;
 
-        // Calculate totals
-        double totalOvertimeHours = 0;
-        int totalBreakfast = 0;
-        int totalLunch = 0;
+    for (var record in records) {
+      totalOvertimeHours += record.overtimeHours;
+      if (record.hasBreakfast) totalBreakfast++;
+      if (record.hasLunch) totalLunch++;
+    }
 
-        for (var record in records) {
-          totalOvertimeHours += record.overtimeHours;
-          if (record.hasBreakfast) totalBreakfast++;
-          if (record.hasLunch) totalLunch++;
-        }
+    // Calculate total deductions
+    double totalDeductions = 0;
+    for (var deduction in deductions) {
+      totalDeductions += deduction.amount;
+    }
 
-        // Financial Calculations
-        const double breakfastPrice = 5.0;
-        const double lunchPrice = 15.0;
+    // Financial Calculations
+    const double breakfastPrice = 5.0;
+    const double lunchPrice = 15.0;
 
-        // Calculate Overtime Rate: (Basic Salary / 26) / 10
-        double overtimeRate = 0.0;
-        if (widget.driver.basicSalary > 0) {
-          overtimeRate = (widget.driver.basicSalary / 26) / 10;
-        }
+    // Calculate Overtime Rate: (Basic Salary / 26) / 10
+    double overtimeRate = 0.0;
+    if (widget.driver.basicSalary > 0) {
+      overtimeRate = (widget.driver.basicSalary / 26) / 10;
+    }
 
-        double totalOvertimeCost = totalOvertimeHours * overtimeRate;
-        double totalMealsCost =
-            (totalBreakfast * breakfastPrice) + (totalLunch * lunchPrice);
-        double totalDue = totalOvertimeCost + totalMealsCost;
+    double totalOvertimeCost = totalOvertimeHours * overtimeRate;
+    double totalMealsCost = (totalBreakfast * breakfastPrice) + (totalLunch * lunchPrice);
+    double totalAdditions = totalOvertimeCost + totalMealsCost;
 
-        if (records.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(48.0),
+    // إجمالي المستحق صرفه = الراتب + الإضافي - الاستقطاعات
+    double netPayable = widget.driver.basicSalary + totalAdditions - totalDeductions;
+
+    if (records.isEmpty && deductions.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(48.0),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                Icons.insert_chart_outlined,
+                size: 64,
+                color: Colors.grey.shade300,
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'لا توجد بيانات للعرض',
+                style: TextStyle(fontSize: 18, color: Colors.grey.shade400),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return SingleChildScrollView(
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Summary Card
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                gradient: const LinearGradient(
+                  colors: [AppColors.primaryPink, Color(0xFF4338CA)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(24),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.primaryPink.withValues(alpha: 0.3),
+                    blurRadius: 15,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.insert_chart_outlined,
-                    size: 64,
-                    color: Colors.grey.shade300,
+                  const Text(
+                    'ملخص الإحصائيات',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildSummaryItem(
+                          'ساعات',
+                          '$totalOvertimeHours',
+                          Icons.access_time,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 35,
+                        color: Colors.white24,
+                      ),
+                      Expanded(
+                        child: _buildSummaryItem(
+                          'فطور',
+                          '$totalBreakfast',
+                          Icons.free_breakfast,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 35,
+                        color: Colors.white24,
+                      ),
+                      Expanded(
+                        child: _buildSummaryItem(
+                          'غداء',
+                          '$totalLunch',
+                          Icons.lunch_dining,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 35,
+                        color: Colors.white24,
+                      ),
+                      Expanded(
+                        child: _buildSummaryItem(
+                          'الإضافي',
+                          totalAdditions.toStringAsFixed(0),
+                          Icons.add_circle_outline,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 16),
-                  Text(
-                    'لا توجد بيانات للعرض',
-                    style: TextStyle(fontSize: 18, color: Colors.grey.shade400),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: _buildSummaryItem(
+                          'الاستقطاعات',
+                          totalDeductions.toStringAsFixed(0),
+                          Icons.remove_circle_outline,
+                        ),
+                      ),
+                      Container(
+                        width: 1,
+                        height: 35,
+                        color: Colors.white24,
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: _buildSummaryItem(
+                          'صافي المستحق',
+                          netPayable.toStringAsFixed(0),
+                          Icons.account_balance_wallet,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
             ),
-          );
-        }
+            const SizedBox(height: 24),
 
-        return SingleChildScrollView(
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // Summary Card
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.primaryPink, Color(0xFF4338CA)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppColors.primaryPink.withValues(alpha: 0.3),
-                        blurRadius: 15,
-                        offset: const Offset(0, 8),
-                      ),
-                    ],
-                  ),
-                  child: Column(
-                    children: [
-                      const Text(
-                        'ملخص الإحصائيات',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _buildSummaryItem(
-                              'ساعات',
-                              '$totalOvertimeHours',
-                              Icons.access_time,
-                            ),
-                          ),
-                          Container(
-                            width: 1,
-                            height: 35,
-                            color: Colors.white24,
-                          ),
-                          Expanded(
-                            child: _buildSummaryItem(
-                              'فطور',
-                              '$totalBreakfast',
-                              Icons.free_breakfast,
-                            ),
-                          ),
-                          Container(
-                            width: 1,
-                            height: 35,
-                            color: Colors.white24,
-                          ),
-                          Expanded(
-                            child: _buildSummaryItem(
-                              'غداء',
-                              '$totalLunch',
-                              Icons.lunch_dining,
-                            ),
-                          ),
-                          Container(
-                            width: 1,
-                            height: 35,
-                            color: Colors.white24,
-                          ),
-                          Expanded(
-                            child: _buildSummaryItem(
-                              'المستحق',
-                              totalDue.toStringAsFixed(0),
-                              Icons.attach_money,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
+            // Print Button
+            SizedBox(
+              height: 56,
+              child: ElevatedButton.icon(
+                onPressed: () => _generatePDF(records, deductions, totalDeductions, netPayable),
+                icon: const Icon(Icons.print_outlined, size: 22),
+                label: const Text('طباعة التقرير'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.white,
+                  foregroundColor: AppColors.primaryPink,
+                  elevation: 1,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: const BorderSide(color: AppColors.primaryPink),
                   ),
                 ),
-                const SizedBox(height: 24),
-
-                // Print Button
-                SizedBox(
-                  height: 56,
-                  child: ElevatedButton.icon(
-                    onPressed: () => _generatePDF(records),
-                    icon: const Icon(Icons.print_outlined, size: 22),
-                    label: const Text('طباعة التقرير'),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.white,
-                      foregroundColor: AppColors.primaryPink,
-                      elevation: 1,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                        side: const BorderSide(color: AppColors.primaryPink),
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Details Header
-                const Text(
-                  'تفاصيل العمليات',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: AppColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Records List
-                ...records.map((record) => _buildRecordCard(record)),
-              ],
+              ),
             ),
-          ),
-        );
-      },
+            const SizedBox(height: 24),
+
+            // Details Header
+            const Text(
+              'تفاصيل العمليات',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Records List
+            ...records.map((record) => _buildRecordCard(record)),
+
+            // Deductions Section
+            if (deductions.isNotEmpty) ...[
+              const SizedBox(height: 24),
+              Row(
+                children: [
+                  const Icon(
+                    Icons.remove_circle_outline,
+                    color: Color(0xFFFF5722),
+                    size: 22,
+                  ),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'الاستقطاعات',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              ...deductions.map((deduction) => _buildDeductionCard(deduction)),
+            ],
+          ],
+        ),
+      ),
     );
   }
 
@@ -767,6 +947,506 @@ class _DriverReportsScreenState extends State<DriverReportsScreen> {
                 ),
               ],
             ),
+          ),
+          // Action Buttons
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                onPressed: () => _showViewDialog(record),
+                icon: const Icon(Icons.visibility_outlined),
+                iconSize: 20,
+                color: Colors.blue,
+                tooltip: 'عرض',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              ),
+              IconButton(
+                onPressed: () => _showEditDialog(record),
+                icon: const Icon(Icons.edit_outlined),
+                iconSize: 20,
+                color: Colors.orange,
+                tooltip: 'تعديل',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              ),
+              IconButton(
+                onPressed: () => _showDeleteDialog(record),
+                icon: const Icon(Icons.delete_outlined),
+                iconSize: 20,
+                color: Colors.red,
+                tooltip: 'حذف',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDeductionCard(Deduction deduction) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFFF5722).withValues(alpha: 0.2)),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.02),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: const Color(0xFFFF5722).withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: const Color(0xFFFF5722).withValues(alpha: 0.2)),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  DateFormat('dd').format(deduction.date),
+                  style: const TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                    color: Color(0xFFFF5722),
+                  ),
+                ),
+                Text(
+                  DateFormat('MMM').format(deduction.date),
+                  style: const TextStyle(fontSize: 12, color: Color(0xFFFF5722)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  deduction.type,
+                  style: const TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: AppColors.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${deduction.amount.toStringAsFixed(2)} ريال',
+                  style: const TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFFFF5722),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Action Buttons
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                onPressed: () => _showEditDeductionDialog(deduction),
+                icon: const Icon(Icons.edit_outlined),
+                iconSize: 20,
+                color: Colors.orange,
+                tooltip: 'تعديل',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              ),
+              IconButton(
+                onPressed: () => _showDeleteDeductionDialog(deduction),
+                icon: const Icon(Icons.delete_outlined),
+                iconSize: 20,
+                color: Colors.red,
+                tooltip: 'حذف',
+                constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showEditDeductionDialog(Deduction deduction) {
+    final amountController = TextEditingController(text: deduction.amount.toString());
+    final typeController = TextEditingController(text: deduction.type);
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.edit, color: Colors.orange),
+            const SizedBox(width: 8),
+            const Text('تعديل الاستقطاع'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.calendar_today, size: 20),
+                  const SizedBox(width: 8),
+                  Text(DateFormat('yyyy-MM-dd').format(deduction.date)),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: amountController,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: InputDecoration(
+                labelText: 'قيمة الاستقطاع',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                prefixIcon: const Icon(Icons.attach_money),
+              ),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: typeController,
+              decoration: InputDecoration(
+                labelText: 'نوع الاستقطاع',
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                prefixIcon: const Icon(Icons.category_outlined),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              final scaffoldMessenger = ScaffoldMessenger.of(context);
+              final amount = double.tryParse(amountController.text.trim());
+              if (amount == null || amount <= 0 || typeController.text.isEmpty) {
+                scaffoldMessenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('يرجى ملء جميع الحقول بشكل صحيح'),
+                    backgroundColor: Colors.orange,
+                  ),
+                );
+                return;
+              }
+              final updatedDeduction = deduction.copyWith(
+                amount: amount,
+                type: typeController.text.trim(),
+              );
+              try {
+                await _firebaseService.updateDeduction(deduction.id!, updatedDeduction);
+                navigator.pop();
+                scaffoldMessenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('تم تحديث الاستقطاع بنجاح'),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+              } catch (e) {
+                scaffoldMessenger.showSnackBar(
+                  SnackBar(
+                    content: Text('حدث خطأ: $e'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('حفظ'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDeleteDeductionDialog(Deduction deduction) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.warning, color: Colors.red),
+            const SizedBox(width: 8),
+            const Text('تأكيد الحذف'),
+          ],
+        ),
+        content: Text(
+          'هل أنت متأكد من حذف استقطاع "${deduction.type}" بقيمة ${deduction.amount.toStringAsFixed(2)}؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              final scaffoldMessenger = ScaffoldMessenger.of(context);
+              try {
+                await _firebaseService.deleteDeduction(deduction.id!);
+                navigator.pop();
+                scaffoldMessenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('تم حذف الاستقطاع بنجاح'),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+              } catch (e) {
+                scaffoldMessenger.showSnackBar(
+                  SnackBar(
+                    content: Text('حدث خطأ: $e'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showViewDialog(WorkRecord record) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.visibility, color: Colors.blue),
+            const SizedBox(width: 8),
+            const Text('تفاصيل السجل'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _buildDetailRow('التاريخ', DateFormat('yyyy-MM-dd').format(record.date)),
+            _buildDetailRow('ساعات إضافية', '${record.overtimeHours}'),
+            _buildDetailRow('فطور', record.hasBreakfast ? 'نعم' : 'لا'),
+            _buildDetailRow('غداء', record.hasLunch ? 'نعم' : 'لا'),
+            _buildDetailRow('تاريخ الإنشاء', DateFormat('yyyy-MM-dd HH:mm').format(record.createdAt)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إغلاق'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDetailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(label, style: TextStyle(color: Colors.grey.shade600)),
+          Text(value, style: const TextStyle(fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+
+  void _showEditDialog(WorkRecord record) {
+    double overtimeHours = record.overtimeHours;
+    bool hasBreakfast = record.hasBreakfast;
+    bool hasLunch = record.hasLunch;
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Row(
+            children: [
+              const Icon(Icons.edit, color: Colors.orange),
+              const SizedBox(width: 8),
+              const Text('تعديل السجل'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Date display (read-only)
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.calendar_today, size: 20),
+                    const SizedBox(width: 8),
+                    Text(DateFormat('yyyy-MM-dd').format(record.date)),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              // Overtime hours
+              TextFormField(
+                initialValue: overtimeHours.toString(),
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: InputDecoration(
+                  labelText: 'ساعات إضافية',
+                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                  prefixIcon: const Icon(Icons.access_time),
+                ),
+                onChanged: (value) {
+                  overtimeHours = double.tryParse(value) ?? 0;
+                },
+              ),
+              const SizedBox(height: 16),
+              // Breakfast checkbox
+              CheckboxListTile(
+                title: const Text('فطور'),
+                value: hasBreakfast,
+                onChanged: (value) {
+                  setDialogState(() {
+                    hasBreakfast = value ?? false;
+                  });
+                },
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+              ),
+              // Lunch checkbox
+              CheckboxListTile(
+                title: const Text('غداء'),
+                value: hasLunch,
+                onChanged: (value) {
+                  setDialogState(() {
+                    hasLunch = value ?? false;
+                  });
+                },
+                controlAffinity: ListTileControlAffinity.leading,
+                contentPadding: EdgeInsets.zero,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final navigator = Navigator.of(context);
+                final scaffoldMessenger = ScaffoldMessenger.of(context);
+                final updatedRecord = record.copyWith(
+                  overtimeHours: overtimeHours,
+                  hasBreakfast: hasBreakfast,
+                  hasLunch: hasLunch,
+                );
+                try {
+                  await _firebaseService.updateWorkRecord(record.id!, updatedRecord);
+                  navigator.pop();
+                  scaffoldMessenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('تم تحديث السجل بنجاح'),
+                      backgroundColor: Colors.green,
+                    ),
+                  );
+                } catch (e) {
+                  scaffoldMessenger.showSnackBar(
+                    SnackBar(
+                      content: Text('حدث خطأ: $e'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+                foregroundColor: Colors.white,
+              ),
+              child: const Text('حفظ'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showDeleteDialog(WorkRecord record) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Row(
+          children: [
+            const Icon(Icons.warning, color: Colors.red),
+            const SizedBox(width: 8),
+            const Text('تأكيد الحذف'),
+          ],
+        ),
+        content: Text(
+          'هل أنت متأكد من حذف سجل يوم ${DateFormat('yyyy-MM-dd').format(record.date)}؟',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final navigator = Navigator.of(context);
+              final scaffoldMessenger = ScaffoldMessenger.of(context);
+              try {
+                await _firebaseService.deleteWorkRecord(record.id!);
+                navigator.pop();
+                scaffoldMessenger.showSnackBar(
+                  const SnackBar(
+                    content: Text('تم حذف السجل بنجاح'),
+                    backgroundColor: Colors.green,
+                  ),
+                );
+              } catch (e) {
+                scaffoldMessenger.showSnackBar(
+                  SnackBar(
+                    content: Text('حدث خطأ: $e'),
+                    backgroundColor: Colors.red,
+                  ),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('حذف'),
           ),
         ],
       ),

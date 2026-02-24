@@ -105,7 +105,7 @@ msix_config:
   capabilities: internetClient
   certificate_path: CERTIFICATE.pfx
   certificate_password: 123456
-  install_certificate: true
+  install_certificate: false
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

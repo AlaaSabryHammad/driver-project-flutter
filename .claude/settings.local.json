@@ -23,7 +23,14 @@
       "Bash(git add:*)",
       "Bash(git commit:*)",
       "Bash(git push:*)",
-      "Bash(git reset:*)"
+      "Bash(git reset:*)",
+      "Bash(powershell:*)",
+      "Bash(copy CERTIFICATE.cer \"build\\\\windows\\\\x64\\\\runner\\\\Release\"\")",
+      "Bash(copy \"d:\\\\My Files\\\\Al7maidy Files\\\\Driver_project\\\\driver_project_flutter\\\\CERTIFICATE.cer\" \"d:\\\\My Files\\\\Al7maidy Files\\\\Driver_project\\\\driver_project_flutter\\\\build\\\\windows\\\\x64\\\\runner\\\\Release\\\\CERTIFICATE.cer\")",
+      "Bash(flutter:*)",
+      "Bash(copy \"d:\\\\My Files\\\\Al7maidy Files\\\\Driver_project\\\\driver_project_flutter\\\\build\\\\app\\\\outputs\\\\flutter-apk\\\\app-release.apk\" \"d:\\\\My Files\\\\Al7maidy Files\\\\Driver_project\\\\Driver_Builds\\\\DriverProject.apk\")",
+      "Bash(copy:*)",
+      "Bash(cmd /c copy:*)"
     ]
   }
 }

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../models/driver_model.dart';
 import '../models/user_model.dart';
 import '../models/vehicle_model.dart';
+import '../models/deduction_model.dart';
 import '../services/firebase_service.dart';
 import '../services/auth_service.dart';
 import '../core/theme/app_theme.dart';
@@ -166,13 +168,18 @@ class _DriversScreenState extends State<DriversScreen> {
     final editPhoneController = TextEditingController(text: driver.phone);
     // Initialize with existing email if available
     final editEmailController = TextEditingController(text: driver.email ?? '');
-    final editVehicleNumberController = TextEditingController(
-      text: driver.vehicleNumber,
-    );
     final editBasicSalaryController = TextEditingController(
       text: driver.basicSalary.toString(),
     );
     String editStatus = driver.status;
+    String? editSelectedVehicleId;
+    String editVehiclePlate = driver.vehicleNumber;
+
+    // Get the current vehicle assigned to this driver
+    final currentVehicle = await _firebaseService.getVehicleForDriver(driver.id!).first;
+    if (currentVehicle != null) {
+      editSelectedVehicleId = currentVehicle.id;
+    }
 
     final result = await showDialog<bool>(
       context: context,
@@ -267,25 +274,69 @@ class _DriversScreenState extends State<DriversScreen> {
                         ),
                       ),
                       const SizedBox(width: 16),
+                      // Vehicle Selection Dropdown
                       Expanded(
-                        child: TextFormField(
-                          controller: editVehicleNumberController,
-                          decoration: InputDecoration(
-                            labelText: 'رقم المركبة',
-                            prefixIcon: const Icon(
-                              Icons.local_shipping_outlined,
-                              size: 20,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            enabledBorder: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide(
-                                color: Colors.grey.shade300,
+                        child: StreamBuilder<List<Vehicle>>(
+                          stream: _firebaseService.getVehiclesStream(),
+                          builder: (context, snapshot) {
+                            final allVehicles = snapshot.data ?? [];
+                            // Filter: show unassigned vehicles + currently assigned vehicle
+                            final availableVehicles = allVehicles.where((v) {
+                              return v.driverId == null ||
+                                     v.driverId!.isEmpty ||
+                                     v.driverId == driver.id ||
+                                     v.id == editSelectedVehicleId;
+                            }).toList();
+
+                            return DropdownButtonFormField<String?>(
+                              value: editSelectedVehicleId,
+                              decoration: InputDecoration(
+                                labelText: 'رقم المركبة',
+                                prefixIcon: const Icon(
+                                  Icons.local_shipping_outlined,
+                                  size: 20,
+                                ),
+                                border: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                enabledBorder: OutlineInputBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                  borderSide: BorderSide(
+                                    color: Colors.grey.shade300,
+                                  ),
+                                ),
                               ),
-                            ),
-                          ),
+                              isExpanded: true,
+                              items: [
+                                const DropdownMenuItem<String?>(
+                                  value: null,
+                                  child: Text('بدون سيارة'),
+                                ),
+                                ...availableVehicles.map(
+                                  (vehicle) => DropdownMenuItem<String?>(
+                                    value: vehicle.id,
+                                    child: Text(
+                                      vehicle.plateNumber,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                              onChanged: (value) {
+                                setState(() {
+                                  editSelectedVehicleId = value;
+                                  if (value != null) {
+                                    final selectedVehicle = availableVehicles.firstWhere(
+                                      (v) => v.id == value,
+                                    );
+                                    editVehiclePlate = selectedVehicle.plateNumber;
+                                  } else {
+                                    editVehiclePlate = '';
+                                  }
+                                });
+                              },
+                            );
+                          },
                         ),
                       ),
                     ],
@@ -423,8 +474,8 @@ class _DriversScreenState extends State<DriversScreen> {
                 final updatedDriver = driver.copyWith(
                   name: editNameController.text.trim(),
                   phone: editPhoneController.text.trim(),
-                  email: editEmailController.text.trim(), // Save Email
-                  vehicleNumber: editVehicleNumberController.text.trim(),
+                  email: editEmailController.text.trim(),
+                  vehicleNumber: editVehiclePlate,
                   status: editStatus,
                   basicSalary:
                       double.tryParse(editBasicSalaryController.text.trim()) ??
@@ -432,10 +483,30 @@ class _DriversScreenState extends State<DriversScreen> {
                 );
 
                 try {
+                  // Update driver data
                   await _firebaseService.updateDriver(
                     driver.id!,
                     updatedDriver,
                   );
+
+                  // Handle vehicle assignment changes
+                  final oldVehicle = await _firebaseService.getVehicleForDriver(driver.id!).first;
+
+                  // If driver had a vehicle before, unassign it
+                  if (oldVehicle != null && oldVehicle.id != editSelectedVehicleId) {
+                    await _firebaseService.unassignDriverFromVehicle(oldVehicle.id!);
+                  }
+
+                  // If a new vehicle is selected, assign it
+                  if (editSelectedVehicleId != null &&
+                      (oldVehicle == null || oldVehicle.id != editSelectedVehicleId)) {
+                    await _firebaseService.assignDriverToVehicle(
+                      editSelectedVehicleId!,
+                      driver.id!,
+                      editNameController.text.trim(),
+                    );
+                  }
+
                   if (context.mounted) {
                     Navigator.pop(context, true);
                   }
@@ -1152,22 +1223,16 @@ class _DriversScreenState extends State<DriversScreen> {
                     },
                   );
                 } else {
-                  // Use GridView for desktop
-                  return GridView.builder(
-                    shrinkWrap: true,
-                    physics: const NeverScrollableScrollPhysics(),
-                    padding: EdgeInsets.zero,
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 4,
-                      crossAxisSpacing: 16,
-                      mainAxisSpacing: 16,
-                      childAspectRatio: 0.65,
-                    ),
-                    itemCount: drivers.length,
-                    itemBuilder: (context, index) {
-                      final driver = drivers[index];
-                      return _buildSquareDriverCard(driver, context);
-                    },
+                  // Use Wrap for desktop to allow dynamic height
+                  return Wrap(
+                    spacing: 16,
+                    runSpacing: 16,
+                    children: drivers.map((driver) {
+                      return SizedBox(
+                        width: 220,
+                        child: _buildSquareDriverCard(driver, context),
+                      );
+                    }).toList(),
                   );
                 }
               },
@@ -1305,6 +1370,14 @@ class _DriversScreenState extends State<DriversScreen> {
                     );
                   },
                 ),
+                const SizedBox(height: 8),
+                _buildActionButton(
+                  context,
+                  label: 'إضافة استقطاع',
+                  icon: Icons.remove_circle_outline,
+                  color: const Color(0xFFFF5722),
+                  onTap: () => _showAddDeductionDialog(driver),
+                ),
                 if (_currentUser?.canManageDrivers ?? false) ...[
                   const SizedBox(height: 8),
                   _buildActionButton(
@@ -1395,6 +1468,237 @@ class _DriversScreenState extends State<DriversScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _showAddDeductionDialog(Driver driver) async {
+    final amountController = TextEditingController();
+    final typeController = TextEditingController();
+    DateTime selectedDate = DateTime.now();
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFFF5722).withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.remove_circle_outline,
+                  color: Color(0xFFFF5722),
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Text(
+                'إضافة استقطاع',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 400,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  // Driver name (read-only)
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade100,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(Icons.person_outline, size: 20),
+                        const SizedBox(width: 8),
+                        Text(
+                          driver.name,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  // Date picker
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: selectedDate,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(2030),
+                        builder: (context, child) {
+                          return Theme(
+                            data: Theme.of(context).copyWith(
+                              colorScheme: const ColorScheme.light(
+                                primary: Color(0xFFFF5722),
+                              ),
+                            ),
+                            child: child!,
+                          );
+                        },
+                      );
+                      if (picked != null) {
+                        setDialogState(() {
+                          selectedDate = picked;
+                        });
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        border: Border.all(color: Colors.grey.shade300),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.calendar_today, size: 20),
+                          const SizedBox(width: 12),
+                          Text(
+                            DateFormat('yyyy-MM-dd').format(selectedDate),
+                            style: const TextStyle(fontSize: 16),
+                          ),
+                          const Spacer(),
+                          Icon(
+                            Icons.arrow_drop_down,
+                            color: Colors.grey.shade600,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  // Amount field
+                  TextFormField(
+                    controller: amountController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: InputDecoration(
+                      labelText: 'قيمة الاستقطاع',
+                      prefixIcon: const Icon(Icons.attach_money),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  // Type field
+                  TextFormField(
+                    controller: typeController,
+                    decoration: InputDecoration(
+                      labelText: 'نوع الاستقطاع',
+                      hintText: 'مثال: سلفة، غياب، خصم...',
+                      prefixIcon: const Icon(Icons.category_outlined),
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (amountController.text.isEmpty ||
+                    typeController.text.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('يرجى ملء جميع الحقول'),
+                      backgroundColor: Colors.orange,
+                    ),
+                  );
+                  return;
+                }
+
+                final amount = double.tryParse(amountController.text.trim());
+                if (amount == null || amount <= 0) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('يرجى إدخال قيمة صحيحة'),
+                      backgroundColor: Colors.orange,
+                    ),
+                  );
+                  return;
+                }
+
+                final navigator = Navigator.of(context);
+                final scaffoldMessenger = ScaffoldMessenger.of(context);
+
+                try {
+                  final deduction = Deduction(
+                    driverId: driver.id!,
+                    date: selectedDate,
+                    amount: amount,
+                    type: typeController.text.trim(),
+                    createdAt: DateTime.now(),
+                  );
+
+                  await _firebaseService.addDeduction(deduction);
+                  navigator.pop(true);
+                  scaffoldMessenger.showSnackBar(
+                    const SnackBar(
+                      content: Text('تم إضافة الاستقطاع بنجاح'),
+                      backgroundColor: Colors.green,
+                    ),
+                  );
+                } catch (e) {
+                  scaffoldMessenger.showSnackBar(
+                    SnackBar(
+                      content: Text('فشل في إضافة الاستقطاع: $e'),
+                      backgroundColor: Colors.red,
+                    ),
+                  );
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFFF5722),
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('إضافة'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result == true && mounted) {
+      // Deduction added successfully
+    }
   }
 
   Widget _buildActionButton(

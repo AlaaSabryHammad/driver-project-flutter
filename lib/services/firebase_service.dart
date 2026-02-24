@@ -10,6 +10,7 @@ import '../models/organization_document_model.dart';
 import '../models/fuel_record_model.dart';
 import '../models/accident_report_model.dart';
 import '../models/maintenance_report_model.dart';
+import '../models/deduction_model.dart';
 
 class FirebaseService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -211,6 +212,33 @@ class FirebaseService {
         });
   }
 
+  // Update maintenance report
+  Future<void> updateMaintenanceReport(
+    String reportId,
+    MaintenanceReport report,
+  ) async {
+    try {
+      await _firestore
+          .collection(_maintenanceReportsCollection)
+          .doc(reportId)
+          .update(report.toMap());
+    } catch (e) {
+      throw Exception('فشل في تحديث تقرير الصيانة: $e');
+    }
+  }
+
+  // Delete maintenance report
+  Future<void> deleteMaintenanceReport(String reportId) async {
+    try {
+      await _firestore
+          .collection(_maintenanceReportsCollection)
+          .doc(reportId)
+          .delete();
+    } catch (e) {
+      throw Exception('فشل في حذف تقرير الصيانة: $e');
+    }
+  }
+
   // Get all work records
   Stream<List<WorkRecord>> getAllWorkRecords() {
     return _firestore
@@ -222,6 +250,26 @@ class FirebaseService {
               .map((doc) => WorkRecord.fromFirestore(doc))
               .toList(),
         );
+  }
+
+  // Get all work records within date range
+  Future<List<WorkRecord>> getAllWorkRecordsByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) async {
+    try {
+      final snapshot = await _firestore
+          .collection(_workRecordsCollection)
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
+          .where('date', isLessThanOrEqualTo: Timestamp.fromDate(endDate))
+          .get();
+
+      return snapshot.docs
+          .map((doc) => WorkRecord.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      throw Exception('فشل في جلب سجلات العمل: $e');
+    }
   }
 
   // Get work records for a specific date range
@@ -802,6 +850,18 @@ class FirebaseService {
     }
   }
 
+  // Update fuel record
+  Future<void> updateFuelRecord(String recordId, FuelRecord fuelRecord) async {
+    try {
+      await _firestore
+          .collection(_fuelRecordsCollection)
+          .doc(recordId)
+          .update(fuelRecord.toFirestore());
+    } catch (e) {
+      throw Exception('فشل في تحديث سجل الوقود: $e');
+    }
+  }
+
   // Get fuel statistics for a vehicle
   Stream<Map<String, double>> getVehicleFuelStatistics(String vehicleId) {
     return _firestore
@@ -1029,5 +1089,120 @@ class FirebaseService {
           if (snapshot.docs.isEmpty) return null;
           return Driver.fromFirestore(snapshot.docs.first);
         });
+  }
+
+  // ==================== Deductions Methods ====================
+  final String _deductionsCollection = 'deductions';
+
+  // Add a new deduction
+  Future<void> addDeduction(Deduction deduction) async {
+    try {
+      await _firestore
+          .collection(_deductionsCollection)
+          .add(deduction.toMap());
+    } catch (e) {
+      throw Exception('فشل في إضافة الاستقطاع: $e');
+    }
+  }
+
+  // Get deductions for a specific driver
+  Stream<List<Deduction>> getDeductionsForDriver(String driverId) {
+    return _firestore
+        .collection(_deductionsCollection)
+        .where('driverId', isEqualTo: driverId)
+        .snapshots()
+        .map((snapshot) {
+          final deductions = snapshot.docs
+              .map((doc) => Deduction.fromFirestore(doc))
+              .toList();
+          deductions.sort((a, b) => b.date.compareTo(a.date));
+          return deductions;
+        });
+  }
+
+  // Get deductions for a driver within date range
+  Stream<List<Deduction>> getDeductionsByDateRange(
+    String driverId,
+    DateTime startDate,
+    DateTime endDate,
+  ) {
+    return _firestore
+        .collection(_deductionsCollection)
+        .where('driverId', isEqualTo: driverId)
+        .snapshots()
+        .map((snapshot) {
+          final deductions = snapshot.docs
+              .map((doc) => Deduction.fromFirestore(doc))
+              .where(
+                (deduction) =>
+                    deduction.date.isAfter(
+                      startDate.subtract(const Duration(days: 1)),
+                    ) &&
+                    deduction.date.isBefore(endDate.add(const Duration(days: 1))),
+              )
+              .toList();
+          deductions.sort((a, b) => b.date.compareTo(a.date));
+          return deductions;
+        });
+  }
+
+  // Get all deductions
+  Stream<List<Deduction>> getAllDeductions() {
+    return _firestore
+        .collection(_deductionsCollection)
+        .snapshots()
+        .map((snapshot) {
+          final deductions = snapshot.docs
+              .map((doc) => Deduction.fromFirestore(doc))
+              .toList();
+          deductions.sort((a, b) => b.date.compareTo(a.date));
+          return deductions;
+        });
+  }
+
+  // Get all deductions within date range
+  Future<List<Deduction>> getAllDeductionsByDateRange(
+    DateTime startDate,
+    DateTime endDate,
+  ) async {
+    try {
+      final snapshot = await _firestore
+          .collection(_deductionsCollection)
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
+          .where('date', isLessThanOrEqualTo: Timestamp.fromDate(endDate))
+          .get();
+
+      final deductions = snapshot.docs
+          .map((doc) => Deduction.fromFirestore(doc))
+          .toList();
+      deductions.sort((a, b) => b.date.compareTo(a.date));
+      return deductions;
+    } catch (e) {
+      throw Exception('فشل في جلب الاستقطاعات: $e');
+    }
+  }
+
+  // Update a deduction
+  Future<void> updateDeduction(String deductionId, Deduction deduction) async {
+    try {
+      await _firestore
+          .collection(_deductionsCollection)
+          .doc(deductionId)
+          .update(deduction.toMap());
+    } catch (e) {
+      throw Exception('فشل في تحديث الاستقطاع: $e');
+    }
+  }
+
+  // Delete a deduction
+  Future<void> deleteDeduction(String deductionId) async {
+    try {
+      await _firestore
+          .collection(_deductionsCollection)
+          .doc(deductionId)
+          .delete();
+    } catch (e) {
+      throw Exception('فشل في حذف الاستقطاع: $e');
+    }
   }
 }

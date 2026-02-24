@@ -40,4 +40,25 @@ class MaintenanceReport {
       createdAt: DateTime.parse(data['createdAt']),
     );
   }
+
+  // Copy with method
+  MaintenanceReport copyWith({
+    String? id,
+    String? vehicleId,
+    String? description,
+    double? cost,
+    DateTime? date,
+    String? notes,
+    DateTime? createdAt,
+  }) {
+    return MaintenanceReport(
+      id: id ?? this.id,
+      vehicleId: vehicleId ?? this.vehicleId,
+      description: description ?? this.description,
+      cost: cost ?? this.cost,
+      date: date ?? this.date,
+      notes: notes ?? this.notes,
+      createdAt: createdAt ?? this.createdAt,
+    );
+  }
 }
