@@ -105,6 +105,300 @@ class _DriverDetailsScreenState extends State<DriverDetailsScreen> {
     }
   }
 
+  Future<void> _editWorkRecord(WorkRecord record) async {
+    final overtimeController = TextEditingController(
+      text: record.overtimeHours > 0 ? record.overtimeHours.toString() : '',
+    );
+    DateTime editDate = record.date;
+    bool editBreakfast = record.hasBreakfast;
+    bool editLunch = record.hasLunch;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: Colors.white,
+          surfaceTintColor: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryPink.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(
+                  Icons.edit_outlined,
+                  color: AppColors.primaryPink,
+                  size: 20,
+                ),
+              ),
+              const SizedBox(width: 12),
+              const Text(
+                'تعديل السجل',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              ),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: SizedBox(
+              width: 400,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(height: 8),
+                  InkWell(
+                    onTap: () async {
+                      final picked = await showDatePicker(
+                        context: context,
+                        initialDate: editDate,
+                        firstDate: DateTime(2020),
+                        lastDate: DateTime(2030),
+                        builder: (context, child) => Theme(
+                          data: Theme.of(context).copyWith(
+                            colorScheme: const ColorScheme.light(
+                              primary: AppColors.primaryPink,
+                            ),
+                          ),
+                          child: child!,
+                        ),
+                      );
+                      if (picked != null) {
+                        setDialogState(() => editDate = picked);
+                      }
+                    },
+                    borderRadius: BorderRadius.circular(12),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: Colors.grey.shade200),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.calendar_today_rounded,
+                            color: AppColors.primaryPink,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 12),
+                          Text(
+                            'التاريخ: ${DateFormat('yyyy-MM-dd').format(editDate)}',
+                            style: TextStyle(
+                              fontSize: 15,
+                              color: Colors.grey.shade800,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: overtimeController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'ساعات العمل الإضافي',
+                      prefixIcon: const Icon(Icons.access_time_rounded),
+                      hintText: '0.0',
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      enabledBorder: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        borderSide: BorderSide(color: Colors.grey.shade300),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          onTap: () => setDialogState(
+                            () => editBreakfast = !editBreakfast,
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                              horizontal: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: editBreakfast
+                                  ? AppColors.primaryPink.withValues(alpha: 0.05)
+                                  : Colors.grey.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: editBreakfast
+                                    ? AppColors.primaryPink
+                                    : Colors.grey.shade200,
+                                width: 2,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.free_breakfast_outlined,
+                                  color: editBreakfast
+                                      ? AppColors.primaryPink
+                                      : Colors.grey.shade400,
+                                  size: 28,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'فطور',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: editBreakfast
+                                        ? AppColors.primaryPink
+                                        : Colors.grey.shade500,
+                                  ),
+                                ),
+                                if (editBreakfast)
+                                  Icon(
+                                    Icons.check_circle,
+                                    color: AppColors.primaryPink,
+                                    size: 14,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: InkWell(
+                          onTap: () =>
+                              setDialogState(() => editLunch = !editLunch),
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 14,
+                              horizontal: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: editLunch
+                                  ? AppColors.primaryPink.withValues(alpha: 0.05)
+                                  : Colors.grey.shade50,
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: editLunch
+                                    ? AppColors.primaryPink
+                                    : Colors.grey.shade200,
+                                width: 2,
+                              ),
+                            ),
+                            child: Column(
+                              children: [
+                                Icon(
+                                  Icons.lunch_dining_outlined,
+                                  color: editLunch
+                                      ? AppColors.primaryPink
+                                      : Colors.grey.shade400,
+                                  size: 28,
+                                ),
+                                const SizedBox(height: 6),
+                                Text(
+                                  'غذاء',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    color: editLunch
+                                        ? AppColors.primaryPink
+                                        : Colors.grey.shade500,
+                                  ),
+                                ),
+                                if (editLunch)
+                                  Icon(
+                                    Icons.check_circle,
+                                    color: AppColors.primaryPink,
+                                    size: 14,
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                final hours =
+                    double.tryParse(overtimeController.text.trim()) ?? 0.0;
+                if (hours == 0 && !editBreakfast && !editLunch) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'الرجاء إضافة ساعات عمل إضافي أو وجبة واحدة على الأقل',
+                      ),
+                      backgroundColor: Colors.orange,
+                    ),
+                  );
+                  return;
+                }
+                final updated = record.copyWith(
+                  date: editDate,
+                  overtimeHours: hours,
+                  hasBreakfast: editBreakfast,
+                  hasLunch: editLunch,
+                );
+                try {
+                  await _firebaseService.updateWorkRecord(record.id!, updated);
+                  if (context.mounted) Navigator.pop(context, true);
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('فشل في التحديث: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryPink,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 12,
+                ),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('حفظ التعديلات'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('تم تحديث السجل بنجاح'),
+          backgroundColor: AppColors.success,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
+
   Future<void> _deleteWorkRecord(WorkRecord record) async {
     final confirm = await showDialog<bool>(
       context: context,
@@ -752,6 +1046,17 @@ class _DriverDetailsScreenState extends State<DriverDetailsScreen> {
                             ],
                           ),
                         ),
+                        IconButton(
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            color: AppColors.primaryPink,
+                            size: isMobile ? 20 : 24,
+                          ),
+                          onPressed: () => _editWorkRecord(record),
+                          padding: EdgeInsets.all(isMobile ? 4 : 8),
+                          constraints: const BoxConstraints(),
+                        ),
+                        const SizedBox(width: 4),
                         IconButton(
                           icon: Icon(
                             Icons.delete_outline,

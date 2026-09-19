@@ -12,7 +12,9 @@ import 'driver_details_screen.dart';
 import 'driver_reports_screen.dart';
 
 class DriversScreen extends StatefulWidget {
-  const DriversScreen({super.key});
+  final String? initialStatusFilter;
+
+  const DriversScreen({super.key, this.initialStatusFilter});
 
   @override
   State<DriversScreen> createState() => _DriversScreenState();
@@ -37,11 +39,23 @@ class _DriversScreenState extends State<DriversScreen> {
 
   bool _isSearching = false;
   UserModel? _currentUser;
+  String? _statusFilter;
 
   @override
   void initState() {
     super.initState();
+    _statusFilter = widget.initialStatusFilter;
     _loadUserData();
+  }
+
+  @override
+  void didUpdateWidget(covariant DriversScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialStatusFilter != widget.initialStatusFilter) {
+      setState(() {
+        _statusFilter = widget.initialStatusFilter;
+      });
+    }
   }
 
   Future<void> _loadUserData() async {
@@ -1067,6 +1081,52 @@ class _DriversScreenState extends State<DriversScreen> {
     );
   }
 
+  Widget _buildActiveFilterChip() {
+    final isActiveFilter = _statusFilter == 'active';
+    final color = isActiveFilter
+        ? const Color(0xFF10B981)
+        : const Color(0xFFEF4444);
+    final label = isActiveFilter
+        ? 'عرض السائقين النشطين فقط'
+        : 'عرض السائقين غير النشطين فقط';
+    final icon = isActiveFilter
+        ? Icons.check_circle_rounded
+        : Icons.cancel_rounded;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: color, size: 18),
+          const SizedBox(width: 8),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontWeight: FontWeight.w600,
+              fontSize: 13,
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: () => setState(() => _statusFilter = null),
+            borderRadius: BorderRadius.circular(20),
+            child: Padding(
+              padding: const EdgeInsets.all(2.0),
+              child: Icon(Icons.close_rounded, color: color, size: 18),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildDriversListSection(bool isMobile) {
     return Container(
       decoration: BoxDecoration(
@@ -1156,6 +1216,10 @@ class _DriversScreenState extends State<DriversScreen> {
               ),
             ],
             SizedBox(height: isMobile ? 16 : 20),
+            if (_statusFilter != null) ...[
+              _buildActiveFilterChip(),
+              const SizedBox(height: 16),
+            ],
             StreamBuilder<List<Driver>>(
               stream: _isSearching
                   ? _firebaseService.searchDrivers(_searchController.text)
@@ -1179,7 +1243,12 @@ class _DriversScreenState extends State<DriversScreen> {
                   );
                 }
 
-                final drivers = snapshot.data ?? [];
+                final allDrivers = snapshot.data ?? [];
+                final drivers = _statusFilter == null
+                    ? allDrivers
+                    : allDrivers
+                          .where((d) => d.status == _statusFilter)
+                          .toList();
 
                 if (drivers.isEmpty) {
                   return Center(
@@ -1471,228 +1540,469 @@ class _DriversScreenState extends State<DriversScreen> {
   }
 
   Future<void> _showAddDeductionDialog(Driver driver) async {
-    final amountController = TextEditingController();
-    final typeController = TextEditingController();
+    final countController = TextEditingController();
+    final customAmountController = TextEditingController();
+    final reasonController = TextEditingController();
     DateTime selectedDate = DateTime.now();
+    // 'day', 'hour', or 'custom'
+    String deductionUnit = 'day';
+    double countValue = 0.0;
+    double customAmountValue = 0.0;
+
+    final dailyRate = driver.basicSalary / 30;
+    final hourlyRate = dailyRate / 10;
+
+    Widget buildUnitButton({
+      required String unit,
+      required String currentUnit,
+      required IconData icon,
+      required String label,
+      required String subtitle,
+      required bool isFirst,
+      required bool isLast,
+      required VoidCallback onTap,
+    }) {
+      final isSelected = currentUnit == unit;
+      final color = unit == 'custom'
+          ? const Color(0xFF7C3AED)
+          : const Color(0xFFFF5722);
+      return Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: BoxDecoration(
+              color: isSelected ? color : Colors.grey.shade100,
+              borderRadius: BorderRadius.horizontal(
+                right: isFirst ? const Radius.circular(12) : Radius.zero,
+                left: isLast ? const Radius.circular(12) : Radius.zero,
+              ),
+              border: Border.all(
+                color: isSelected ? color : Colors.grey.shade300,
+              ),
+            ),
+            child: Column(
+              children: [
+                Icon(
+                  icon,
+                  color: isSelected ? Colors.white : Colors.grey.shade600,
+                  size: 20,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  style: TextStyle(
+                    color: isSelected ? Colors.white : Colors.grey.shade700,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    color: isSelected ? Colors.white70 : Colors.grey.shade500,
+                    fontSize: 10,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
 
     final result = await showDialog<bool>(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: Colors.white,
-          surfaceTintColor: Colors.white,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-          title: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFFF5722).withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: const Icon(
-                  Icons.remove_circle_outline,
-                  color: Color(0xFFFF5722),
-                  size: 20,
-                ),
-              ),
-              const SizedBox(width: 12),
-              const Text(
-                'إضافة استقطاع',
-                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
-              ),
-            ],
-          ),
-          content: SingleChildScrollView(
-            child: SizedBox(
-              width: 400,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const SizedBox(height: 8),
-                  // Driver name (read-only)
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade100,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.person_outline, size: 20),
-                        const SizedBox(width: 8),
-                        Text(
-                          driver.name,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                      ],
-                    ),
+        builder: (context, setDialogState) {
+          final calculatedAmount = deductionUnit == 'day'
+              ? countValue * dailyRate
+              : deductionUnit == 'hour'
+                  ? countValue * hourlyRate
+                  : customAmountValue;
+
+          return AlertDialog(
+            backgroundColor: Colors.white,
+            surfaceTintColor: Colors.white,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            title: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFF5722).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  const SizedBox(height: 16),
-                  // Date picker
-                  InkWell(
-                    onTap: () async {
-                      final picked = await showDatePicker(
-                        context: context,
-                        initialDate: selectedDate,
-                        firstDate: DateTime(2020),
-                        lastDate: DateTime(2030),
-                        builder: (context, child) {
-                          return Theme(
+                  child: const Icon(
+                    Icons.remove_circle_outline,
+                    color: Color(0xFFFF5722),
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Text(
+                  'إضافة خصم',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: SizedBox(
+                width: 400,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: 8),
+                    // Driver name & salary (read-only)
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.grey.shade100,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.person_outline, size: 20),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              driver.name,
+                              style: const TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                          Text(
+                            'الراتب: ${driver.basicSalary.toStringAsFixed(0)}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey.shade600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Date picker
+                    InkWell(
+                      onTap: () async {
+                        final picked = await showDatePicker(
+                          context: context,
+                          initialDate: selectedDate,
+                          firstDate: DateTime(2020),
+                          lastDate: DateTime(2030),
+                          builder: (context, child) => Theme(
                             data: Theme.of(context).copyWith(
                               colorScheme: const ColorScheme.light(
                                 primary: Color(0xFFFF5722),
                               ),
                             ),
                             child: child!,
-                          );
+                          ),
+                        );
+                        if (picked != null) {
+                          setDialogState(() => selectedDate = picked);
+                        }
+                      },
+                      borderRadius: BorderRadius.circular(12),
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          border: Border.all(color: Colors.grey.shade300),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.calendar_today, size: 20),
+                            const SizedBox(width: 12),
+                            Text(
+                              DateFormat('yyyy-MM-dd').format(selectedDate),
+                              style: const TextStyle(fontSize: 16),
+                            ),
+                            const Spacer(),
+                            Icon(Icons.arrow_drop_down, color: Colors.grey.shade600),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    // Deduction type selector (يوم / ساعة / مبلغ آخر)
+                    Row(
+                      children: [
+                        buildUnitButton(
+                          unit: 'day',
+                          currentUnit: deductionUnit,
+                          icon: Icons.today_outlined,
+                          label: 'خصم يوم',
+                          subtitle: '${dailyRate.toStringAsFixed(1)} / يوم',
+                          isFirst: true,
+                          isLast: false,
+                          onTap: () => setDialogState(() {
+                            deductionUnit = 'day';
+                            countController.clear();
+                            customAmountController.clear();
+                            countValue = 0.0;
+                            customAmountValue = 0.0;
+                          }),
+                        ),
+                        buildUnitButton(
+                          unit: 'hour',
+                          currentUnit: deductionUnit,
+                          icon: Icons.access_time_outlined,
+                          label: 'خصم ساعة',
+                          subtitle: '${hourlyRate.toStringAsFixed(1)} / ساعة',
+                          isFirst: false,
+                          isLast: false,
+                          onTap: () => setDialogState(() {
+                            deductionUnit = 'hour';
+                            countController.clear();
+                            customAmountController.clear();
+                            countValue = 0.0;
+                            customAmountValue = 0.0;
+                          }),
+                        ),
+                        buildUnitButton(
+                          unit: 'custom',
+                          currentUnit: deductionUnit,
+                          icon: Icons.receipt_long_outlined,
+                          label: 'مبلغ آخر',
+                          subtitle: 'مخالفة / غيره',
+                          isFirst: false,
+                          isLast: true,
+                          onTap: () => setDialogState(() {
+                            deductionUnit = 'custom';
+                            countController.clear();
+                            customAmountController.clear();
+                            countValue = 0.0;
+                            customAmountValue = 0.0;
+                          }),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 16),
+                    // Input field — changes based on selected type
+                    if (deductionUnit == 'day' || deductionUnit == 'hour')
+                      TextFormField(
+                        controller: countController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (value) {
+                          setDialogState(() {
+                            countValue = double.tryParse(value) ?? 0.0;
+                          });
                         },
+                        decoration: InputDecoration(
+                          labelText: deductionUnit == 'day' ? 'عدد الأيام' : 'عدد الساعات',
+                          hintText: deductionUnit == 'day' ? 'مثال: 1 أو 0.5' : 'مثال: 2 أو 5.5',
+                          prefixIcon: Icon(
+                            deductionUnit == 'day'
+                                ? Icons.today_outlined
+                                : Icons.access_time_outlined,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: Colors.grey.shade300),
+                          ),
+                        ),
+                      )
+                    else
+                      TextFormField(
+                        controller: customAmountController,
+                        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                        onChanged: (value) {
+                          setDialogState(() {
+                            customAmountValue = double.tryParse(value) ?? 0.0;
+                          });
+                        },
+                        decoration: InputDecoration(
+                          labelText: 'قيمة الخصم',
+                          hintText: 'أدخل المبلغ بالجنيه',
+                          prefixIcon: const Icon(Icons.attach_money_outlined),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide: BorderSide(color: Colors.grey.shade300),
+                          ),
+                        ),
+                      ),
+                    if (calculatedAmount > 0) ...[
+                      const SizedBox(height: 16),
+                      // Amount preview
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFFF5722).withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: const Color(0xFFFF5722).withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Text(
+                              'إجمالي الخصم:',
+                              style: TextStyle(
+                                color: Colors.grey.shade700,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Text(
+                              '${calculatedAmount.toStringAsFixed(2)} ج.م',
+                              style: const TextStyle(
+                                color: Color(0xFFFF5722),
+                                fontWeight: FontWeight.bold,
+                                fontSize: 18,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 16),
+                    // Reason field
+                    TextFormField(
+                      controller: reasonController,
+                      decoration: InputDecoration(
+                        labelText: 'سبب الخصم',
+                        hintText: deductionUnit == 'custom'
+                            ? 'مثال: مخالفة مرورية، تلف معدات...'
+                            : 'مثال: غياب، تأخر...',
+                        prefixIcon: const Icon(Icons.notes_outlined),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                          borderSide: BorderSide(color: Colors.grey.shade300),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
+              ),
+              ElevatedButton(
+                onPressed: () async {
+                  if (reasonController.text.trim().isEmpty) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('يرجى إدخال سبب الخصم'),
+                        backgroundColor: Colors.orange,
+                      ),
+                    );
+                    return;
+                  }
+
+                  double amount;
+                  String unitLabel;
+
+                  if (deductionUnit == 'custom') {
+                    if (customAmountController.text.trim().isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('يرجى إدخال قيمة الخصم'),
+                          backgroundColor: Colors.orange,
+                        ),
                       );
-                      if (picked != null) {
-                        setDialogState(() {
-                          selectedDate = picked;
-                        });
-                      }
-                    },
+                      return;
+                    }
+                    final val = double.tryParse(customAmountController.text.trim());
+                    if (val == null || val <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('يرجى إدخال مبلغ صحيح أكبر من صفر'),
+                          backgroundColor: Colors.orange,
+                        ),
+                      );
+                      return;
+                    }
+                    amount = val;
+                    unitLabel = 'خصم مبلغ';
+                  } else {
+                    if (countController.text.trim().isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('يرجى إدخال العدد'),
+                          backgroundColor: Colors.orange,
+                        ),
+                      );
+                      return;
+                    }
+                    final count = double.tryParse(countController.text.trim());
+                    if (count == null || count <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('يرجى إدخال عدد صحيح أكبر من صفر'),
+                          backgroundColor: Colors.orange,
+                        ),
+                      );
+                      return;
+                    }
+                    amount = deductionUnit == 'day'
+                        ? count * dailyRate
+                        : count * hourlyRate;
+                    unitLabel = deductionUnit == 'day'
+                        ? 'خصم $count يوم'
+                        : 'خصم $count ساعة';
+                  }
+
+                  final navigator = Navigator.of(context);
+                  final scaffoldMessenger = ScaffoldMessenger.of(context);
+
+                  try {
+                    final deduction = Deduction(
+                      driverId: driver.id!,
+                      date: selectedDate,
+                      amount: amount,
+                      type: '$unitLabel - ${reasonController.text.trim()}',
+                      createdAt: DateTime.now(),
+                    );
+
+                    await _firebaseService.addDeduction(deduction);
+                    navigator.pop(true);
+                    scaffoldMessenger.showSnackBar(
+                      const SnackBar(
+                        content: Text('تم إضافة الخصم بنجاح'),
+                        backgroundColor: Colors.green,
+                      ),
+                    );
+                  } catch (e) {
+                    scaffoldMessenger.showSnackBar(
+                      SnackBar(
+                        content: Text('فشل في إضافة الخصم: $e'),
+                        backgroundColor: Colors.red,
+                      ),
+                    );
+                  }
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: const Color(0xFFFF5722),
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 24,
+                    vertical: 12,
+                  ),
+                  shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12),
-                    child: Container(
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        border: Border.all(color: Colors.grey.shade300),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.calendar_today, size: 20),
-                          const SizedBox(width: 12),
-                          Text(
-                            DateFormat('yyyy-MM-dd').format(selectedDate),
-                            style: const TextStyle(fontSize: 16),
-                          ),
-                          const Spacer(),
-                          Icon(
-                            Icons.arrow_drop_down,
-                            color: Colors.grey.shade600,
-                          ),
-                        ],
-                      ),
-                    ),
                   ),
-                  const SizedBox(height: 16),
-                  // Amount field
-                  TextFormField(
-                    controller: amountController,
-                    keyboardType: const TextInputType.numberWithOptions(
-                      decimal: true,
-                    ),
-                    decoration: InputDecoration(
-                      labelText: 'قيمة الاستقطاع',
-                      prefixIcon: const Icon(Icons.attach_money),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Colors.grey.shade300),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  // Type field
-                  TextFormField(
-                    controller: typeController,
-                    decoration: InputDecoration(
-                      labelText: 'نوع الاستقطاع',
-                      hintText: 'مثال: سلفة، غياب، خصم...',
-                      prefixIcon: const Icon(Icons.category_outlined),
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        borderSide: BorderSide(color: Colors.grey.shade300),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                if (amountController.text.isEmpty ||
-                    typeController.text.isEmpty) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('يرجى ملء جميع الحقول'),
-                      backgroundColor: Colors.orange,
-                    ),
-                  );
-                  return;
-                }
-
-                final amount = double.tryParse(amountController.text.trim());
-                if (amount == null || amount <= 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('يرجى إدخال قيمة صحيحة'),
-                      backgroundColor: Colors.orange,
-                    ),
-                  );
-                  return;
-                }
-
-                final navigator = Navigator.of(context);
-                final scaffoldMessenger = ScaffoldMessenger.of(context);
-
-                try {
-                  final deduction = Deduction(
-                    driverId: driver.id!,
-                    date: selectedDate,
-                    amount: amount,
-                    type: typeController.text.trim(),
-                    createdAt: DateTime.now(),
-                  );
-
-                  await _firebaseService.addDeduction(deduction);
-                  navigator.pop(true);
-                  scaffoldMessenger.showSnackBar(
-                    const SnackBar(
-                      content: Text('تم إضافة الاستقطاع بنجاح'),
-                      backgroundColor: Colors.green,
-                    ),
-                  );
-                } catch (e) {
-                  scaffoldMessenger.showSnackBar(
-                    SnackBar(
-                      content: Text('فشل في إضافة الاستقطاع: $e'),
-                      backgroundColor: Colors.red,
-                    ),
-                  );
-                }
-              },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: const Color(0xFFFF5722),
-                foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 24,
-                  vertical: 12,
                 ),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
+                child: const Text('إضافة الخصم'),
               ),
-              child: const Text('إضافة'),
-            ),
-          ],
-        ),
+            ],
+          );
+        },
       ),
     );
 

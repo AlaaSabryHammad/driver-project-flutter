@@ -37,6 +37,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   UserModel? _currentUser;
   bool _isLoadingUser = true;
   int _selectedIndex = 0;
+  String? _driversStatusFilter;
 
   @override
   void initState() {
@@ -388,7 +389,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       case 0:
         return _buildDashboard();
       case 1:
-        return const DriversScreen();
+        return DriversScreen(initialStatusFilter: _driversStatusFilter);
       case 2:
         return _currentUser?.isAdmin ?? false
             ? const UsersManagementScreen()
@@ -716,7 +717,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         color: Colors.transparent,
         child: InkWell(
           onTap: () {
-            setState(() => _selectedIndex = index);
+            setState(() {
+              _selectedIndex = index;
+              if (index == 1) _driversStatusFilter = null;
+            });
             Navigator.pop(context);
           },
           borderRadius: BorderRadius.circular(AppRadius.medium),
@@ -898,7 +902,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
       child: Material(
         color: Colors.transparent,
         child: InkWell(
-          onTap: () => setState(() => _selectedIndex = index),
+          onTap: () => setState(() {
+            _selectedIndex = index;
+            if (index == 1) _driversStatusFilter = null;
+          }),
           borderRadius: BorderRadius.circular(AppRadius.medium),
           child: Container(
             padding: const EdgeInsets.symmetric(
@@ -1032,6 +1039,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  void _openDriversWithFilter(String? filter) {
+    setState(() {
+      _driversStatusFilter = filter;
+      _selectedIndex = 1;
+    });
+  }
+
   Widget _buildStatisticsCards() {
     return StreamBuilder<Map<String, int>>(
       stream: _firebaseService.getStatistics(),
@@ -1048,6 +1062,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       title: 'إجمالي السائقين',
                       value: '${stats['total']}',
                       icon: Icons.people_alt_rounded,
+                      onTap: () => _openDriversWithFilter(null),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1056,6 +1071,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       title: 'السائقين النشطين',
                       value: '${stats['active']}',
                       icon: Icons.check_circle_rounded,
+                      onTap: () => _openDriversWithFilter('active'),
                     ),
                   ),
                 ],
@@ -1068,6 +1084,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 gradient: const LinearGradient(
                   colors: [Color(0xFFEF4444), Color(0xFFDC2626)],
                 ),
+                onTap: () => _openDriversWithFilter('inactive'),
               ),
             ],
           );
@@ -1079,6 +1096,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   title: 'إجمالي السائقين',
                   value: '${stats['total']}',
                   icon: Icons.people_alt_rounded,
+                  onTap: () => _openDriversWithFilter(null),
                 ),
               ),
               const SizedBox(width: 16),
@@ -1087,6 +1105,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   title: 'السائقين النشطين',
                   value: '${stats['active']}',
                   icon: Icons.check_circle_rounded,
+                  onTap: () => _openDriversWithFilter('active'),
                 ),
               ),
               const SizedBox(width: 16),
@@ -1098,6 +1117,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   gradient: const LinearGradient(
                     colors: [Color(0xFFEF4444), Color(0xFFDC2626)],
                   ),
+                  onTap: () => _openDriversWithFilter('inactive'),
                 ),
               ),
             ],
